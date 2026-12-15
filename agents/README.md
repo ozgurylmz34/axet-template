@@ -48,7 +48,22 @@ file" hatası verdi, içerikten bayt dönmedi.
 Yerleşik `task` ajanında `read_*` araçları hiç yoktur; ikili belgeyi alt ajana yol olarak verme (çekirdek §7).
 
 **Sınırlar (bilinçli):** "dosya düzenleme araçları kapalı" = `disallowedTools: [edit, multiedit, write]`; `bash` açıktır,
-yani salt okuma araçla değil istemle sağlanır. Sahiplik işareti hangi klonun kurduğunu ayırmaz: aynı makinede
-ikinci bir klonda (ya da worktree'de) `install.py --sap` koşulursa ajanlar o klona yönlenir, `--no-sap`/`--uninstall`
-işaretli ajanları hangi klon kurmuş olursa olsun kaldırır (global config ile aynı davranış). Ana klonda
-`install.py --sap` (ya da `%guncelle`) ajanları geri yönlendirir.
+yani salt okuma araçla değil istemle sağlanır.
+
+**Klon sahipliği:** sahiplik işareti ajanı kuran klonun yolunu taşır (`kaynak: <klon>/agents/<ad>`). Aynı makinede
+ikinci bir klon (ya da worktree) varsa:
+- O klonda koşan `install.py --sap`, ana klonun kurduğu ajanları YÖNLENDİRMEZ; `--no-sap`/`--uninstall` ve emekli ajan
+  temizliği de onları SİLMEZ. Ajan `BAŞKA KLONUN KURDUĞU AJAN (<yol>) — dokunulmadı` diye bildirilir; `doctor` WARN verir.
+  Gerekçe: eskiden ajanlar sessizce worktree'ye yönleniyor, worktree silinince var olmayan yolu gösteriyordu.
+  Atlamak kayıpsız ve geri alınabilir, ezmek değil.
+- Ajanları bilerek o klona taşımak için: `python scripts/ajan_kurulum.py --devral` (o klonda); başka klonun ajanlarını
+  bu klondan kaldırmak için `python scripts/ajan_kurulum.py --kaldir --devral`. `install.py` `--devral` vermez.
+- İşaretteki klon artık yoksa (silinmiş worktree) ajan sahipsizdir: koşan klon onu devralır ya da kaldırır, satıra not düşer.
+  Klonun varlığı dizinle değil kimliğiyle ölçülür (`<klon>/scripts/ajan_kurulum.py`): silinemeyen boş bir worktree
+  dizini klon sayılmaz.
+- İşarette yol okunamıyorsa (eski ya da elle bozulmuş işaret) eski davranış sürer: koşan klonunki sayılır, not düşer.
+- Klonun sürücüsü ya da ağ paylaşımı ulaşılamıyorsa (çıkarılmış disk, kopuk ağ) ya da varlığı ölçülemiyorsa (yetki
+  hatası) klon "yok" DEĞİL "başka" sayılır, ajana dokunulmaz: yanlış "yok" ajanı devralır ya da siler, yanlış
+  "başka" yalnız güncellemeyi durdurur.
+- Sınır: sürücü/paylaşım kökü ulaşılabilir ama klonun bulunduğu alt bağlama noktası boşsa (POSIX'te bağlanmamış
+  `/mnt/...`) klon "yok" sayılır ve devralınır.

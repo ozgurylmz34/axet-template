@@ -136,6 +136,15 @@ Proxy auth'u engelliyken istemci davranışı için: `oModel.setProperty("/pool"
 → gerçek render/autofit yolu çalışır, sonuç sayıyla ölçülür (kaynakta yatay scroll sıçraması 0 → 898 px ölçüldü, düzeltme
 sonrası 0). Gerçek OData ile son smoke yine kimlikli ortamda.
 
+### 4.4a "Canlıda Fiori uygulamaları çalışıyor mu" — HTTP probu, tablo kontrolü değil
+Canlıda (PRD ya da başka bir hedef) Fiori/OData kontrolünde yalnız yönetim tablolarına (TADIR, `O2PAGDIR`, `ICFSERVLOC`,
+`/IWFND/I_MED_SRH`) bakıp "aktif" demek YETMEZ. Her servis için `/sap/opu/odata/sap/<SERVİS>/$metadata`, her uygulama için
+`/sap/bc/ui5_ui5/sap/<bsp>/index.html` adresine **salt-okunur GET** at ve HTTP durum kodunu raporla; aynı probu DEV'de kontrol
+grubu olarak da koş. Tablo karşılaştırması ikinci katmandır. Probu yapamadığın katmanı raporda "ÖLÇÜLEMEDİ" yaz, "aktif" deme.
+*Vaka (kaynak ekip, 2026-11-16):* yalnız tablolara bakıldı — objeler var, BSP dosyaları aynı, SICF düğümleri açık, gateway kaydı
+aktif görünüyordu; oysa bir OData servisi canlıda pasifti ve kullanıcı kendisi aktive etti (aktivasyon öncesi durum sonradan
+ölçülemedi). Kimlik: kullanıcının kendi oturumu / env kimliği (model parola istemez, kimlik dosyası okumaz).
+
 ### 4.5 Test verisi
 - **Test verisi yaratılmaz** (SAP'de kayıt açma yok). Senaryoya uygun kayıt yoksa "DOĞRULANAMADI (sebep)" yazılır.
 - Geri alınamaz işlem (silme) guard'ı canlıda var ve güncel olduğu kanıtlanmadan denenmez (`delete-flow-ui.md` §5).

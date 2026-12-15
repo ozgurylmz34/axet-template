@@ -11,7 +11,7 @@
 | Python `Pillow` | yalnız `build_kd_pdf.py` görsel kırpma (`--trim-from`) | `python -m pip install Pillow` |
 | Node.js + `playwright-core` | `html_to_pdf.js`, `capture_kd_screens.js` | `capture_kd_screens.js` template klonunun merkezi kurulumunu (`<klon>/.araclar/playwright-cli`) kendisi bulur; sıra env `PLAYWRIGHT_CORE_PATH` > merkezi klon > npm global > `require.resolve`, kullanılan kaynak `playwright-core: … (kaynak: …)` satırında basılır. Başka kurulum için `PLAYWRIGHT_CORE_PATH` |
 | Chrome (sistem kurulumu) | PDF ve ekran çekimi (varsayılan kanal `chrome`; tarayıcı indirilmez) — marp slaytı Edge kuruluysa Edge'i kullanır | sistemde kurulu olmalı; `DOC_TOOLS_BROWSER` / `PDF_BROWSER_CHANNEL` ile değiştirilir (ör. `msedge`) |
-| `mmdc` (Mermaid CLI) | yalnız Markdown'da ```` ```mermaid ```` bloğu varsa | `npm i -g @mermaid-js/mermaid-cli` |
+| `mmdc` (Mermaid CLI) | yalnız Markdown'da ```` ```mermaid ```` bloğu varsa | `npm i -g @mermaid-js/mermaid-cli@11.17.1` |
 | `marp` | yalnız eğitim slaytı | `npm i -g @marp-team/marp-cli` |
 
 Durum: `python <TEMPLATE>/skills-sap/sap-fs-ts-docs/scripts/doc_tools.py check`. Eksik parçada script'ler kurulum komutunu yazıp

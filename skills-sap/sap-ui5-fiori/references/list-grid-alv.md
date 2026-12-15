@@ -4,7 +4,9 @@
 > göster/gizle, varyant, Excel sunar; UI5'te grid). Bu dosya **UI5 mekaniğini** verir. Backend (salt-okunur rapor
 > servisi, DCL, ortak VH expose) `%sap-rap`; Gateway `$filter` davranışı `%sap-odata-backend` → `references/filter-search.md`.
 > **Kopyalanacak kanonik kaynak:** `templates/ui5-freestyle/` (seçim ekranı → grid liste → değişiklik ekranı;
-> `util/TablePersonalizer.js` + kolon filtresi penceresi + `SurumParca` dahil). Proje-içi eski kopyalar kopya kaynağı
+> **rapor ekranı + backend UI5 ≥ 1.120 → ortak kütüphane `library/` + onu bağlayan `app/` — util KOPYALANMAZ, bağlanır:
+> `ortak-kutuphane.md`**; kütüphanesiz gövde `app-bagimsiz/` — `util/TablePersonalizer.js` + kolon filtresi penceresi +
+> `SurumParca` dahil). Proje-içi eski kopyalar kopya kaynağı
 > DEĞİLDİR: kaynak ekip ölçümünde aynı util'in proje kopyaları birbirinden 278–844 satır ayrışmıştı.
 
 ---
@@ -45,7 +47,9 @@
    ```
    - `selectionMode="None"` saf liste; `"Single"` master-detail.
    - `threshold="200"` OData lazy okuma.
-   - **Satır modu sürüme bağlıdır** (`app-skeleton.md` §7.1): 1.120 hattı `rowMode` = `sap.ui.table.rowmodes.Auto`
+   - **Toplam'lı grid (ortak kütüphane `ToplamYoneticisi`) istisnası:** `visibleRowCountMode="Auto"` + `minAutoRowCount`, `rowMode`
+     DEĞİL (GT satırı sabitlenmez — `ortak-kutuphane.md` §0 madde 5).
+   - **Satır modu sürüme bağlıdır** (toplamsız grid; `app-skeleton.md` §7.1): 1.120 hattı `rowMode` = `sap.ui.table.rowmodes.Auto`
      (`minRowCount`; `@since 1.119`, `visibleRowCountMode` orada deprecated) · 1.71 hattı `visibleRowCountMode="Auto"` +
      `minAutoRowCount`. Şablon bunu `SurumParca.satirModu(oTable, iMin)` ile koddan kurar; 1.71'de satır sayısının ekrana
      uyması çalışma zamanında ÖLÇÜLMEDİ.
@@ -85,9 +89,13 @@ Master-detail: `selectionMode="Single"` + anahtar kolonda `Link press` ya da `ro
 
 ## 3. Kişiselleştirme yardımcısı (`TablePersonalizer`) — davranış sözleşmesi
 
-**Util kodu bu skill'le gelir:** `templates/ui5-freestyle/app/webapp/util/TablePersonalizer.js` (+ `ColumnFilterParser`,
-`KolonFiltrePenceresi`, `Tarih`, `Sayi`, sürüm parçasının `SurumParca`'sı). Yeni uygulamada şablondan kopyalanır ve
-yalnız kolon meta'sı doldurulur; sıfırdan sort/filtre/export **yazılmaz**. Projede daha eski bir kopya varsa önce
+**Util kodu bu skill'le gelir.** **Rapor ekranında (backend UI5 ≥ 1.120) util KOPYALANMAZ, projenin ortak kütüphanesinden
+BAĞLANIR** (`ortak-kutuphane.md` §0): kütüphane şablonu `templates/ui5-freestyle/library/src/<ns-yolu>/util/TablePersonalizer.js`
+(+ `VaryantServisi`, `VaryantPenceresi`, `SecimVaryanti`, `KolonFiltrePenceresi`, `ColumnFilterParser`, `Toplam*`,
+`ExcelAktar`), tüketici örneği `app/`. **Kütüphanesiz gövdede** (backend < 1.120 ya da işlem ekranı)
+`templates/ui5-freestyle/app-bagimsiz/webapp/util/TablePersonalizer.js` (+ `ColumnFilterParser`, `KolonFiltrePenceresi`,
+`Tarih`, `Sayi`, sürüm parçasının `SurumParca`'sı) şablondan kopyalanır. İki durumda da yalnız kolon meta'sı doldurulur;
+sıfırdan sort/filtre/export **yazılmaz**. Projede daha eski bir kopya varsa önce
 şablonla farkına bak (eski kopyalarda sap-client taşıma, sessiz servis düşüşü ve kolon filtresi davranışı eksik
 olabilir); farkı kullanıcıya göster, kopyayı kendiliğinden ezme. Aşağıdaki tablo util'in sözleşmesidir — şablonun
 çalışan hâlini değiştirirken ya da eski kopyayı denetlerken ölçüt olarak kullan.
@@ -103,14 +111,16 @@ new TablePersonalizer({ table: oTable, persoKey: "zxx001.orderList",
 |---|---|
 | **Kolonlar** | Geniş, ortalanmış `sap.m.Dialog`: arama + Tümünü seç/kaldır + scroll; kolon adları **tam** görünür |
 | **Varyant** | Tam yerleşim: `Config = { cols: [{ key, visible, width, index }] }` (görünürlük + genişlik + sıra). **Farklı kaydet** (ad ≤ 14 karakter — kaynakta varyant adı CHAR14), **Sil** (`MessageBox.confirm`), **Varsayılan yap (★)** → ekran açılışında otomatik uygulanır |
-| **Varyant deposu** | Ortak bir OData varyant servisi (şablonda `ZSD000_UI_VARIANT_O2` demo adı; RAP kaynakları `templates/ui5-freestyle/backend-referans/`) + `localStorage` yedeği. Servis yoksa (`Config.VARIANT: null`) / yayında değilse / 401 veriyorsa **yalnız localStorage** — ama **sessiz değil**: açılışta `Log.warning` (servis model'i kurulduğu anda `$metadata` çeker ve lokal çalıştırmada 401 popup'ı tetikler) |
+| **Varyant deposu** (şerh: kalıcılık bugün DB varyant servisidir — kişisel + genel düzen varyantı servis tablosunda; tarayıcıda yalnız ★ varsayılan seçimi `<persoKey>_defVar` ve son kolon görünürlüğü `<persoKey>` kalır; **seçim ekranı değerlerinin varyantı ayrı kuraldır** — `ortak-kutuphane.md` §0 madde 6) | Ortak bir OData varyant servisi (şablonda `ZSD000_UI_VARIANT_O2` demo adı; RAP kaynakları `templates/ui5-freestyle/backend-referans/`) + `localStorage` yedeği. Servis yoksa (`Config.VARIANT: null`) / yayında değilse / 401 veriyorsa **yalnız localStorage** — ama **sessiz değil**: açılışta `Log.warning` (servis model'i kurulduğu anda `$metadata` çeker ve lokal çalıştırmada 401 popup'ı tetikler) |
 | **Excel** | `sap.ui.export.Spreadsheet`, gerçek `.xlsx`; OData binding'den **filtreye uyan tüm satırlar** (ekrandaki sayfa değil); kapsam sorulur: **Görünür / Tüm kolonlar** (`getColumnsForExport(bAll)`) |
 | **Kolon filtresi** | Başlık kutusu **düz arama** + menüde **Filtre…** penceresi (koşul listeden seçilir) — §6.4. Native filtre olayında `preventDefault`; **`caseSensitive` yok** |
 | **i18n** | `btn.cols`, `btn.excel`, `var.*`, `flt.*`, `kfp.*` (pencere; koşul adları `kfp.op.*` dinamik önekle), `exp.*` anahtarları **iki dosyada** (`freestyle-odata-v2.md` §9; `check_i18n_keys.py` dinamik öneki tanır) |
 
 - ⚠ **Kopyalamadan önce:** util'in varyant modeli (`new ODataModel(<varyant servisi>)`) ana modelin `sap-client`'ını
   taşımalı — eski kopyalar taşımıyordu ve iki client aynı tarayıcıda açıkken öbür client'ın varyantlarını okudu
-  (`freestyle-odata-v2.md` §7.4, FE-48). Kopyaladığın sürümde §7.4'teki `_mainClientParams` karşılığı yoksa ekle; ana
+  (`freestyle-odata-v2.md` §7.4, FE-48). Ortak kütüphanede bu model `TablePersonalizer`'da değil **`VaryantServisi._varModel`**'dedir
+  (düzen varyantı `TablePersonalizer` ve seçim varyantı `SecimVaryanti` bu servis sınıfı üzerinden okur/yazar); kütüphanesiz
+  gövdede (`app-bagimsiz/`) `TablePersonalizer`'da kalır. Kopyaladığın sürümde §7.4'teki `_mainClientParams` karşılığı yoksa ekle; ana
   modeli util'e verilen kontrolün sahip bileşeninden al — `Component.getOwnerComponentFor(<kontrol>).getModel()`
   (onInit'te tablonun modeli henüz `undefined`). Aynı util birden çok uygulamada kopyaysa hepsini tara.
 - Grid seçimi indeks bazlıdır; native menüden sıralama/filtre binding'i uygulama kodundan geçmeden yeniden kurabilir →
@@ -284,6 +294,9 @@ ekranda değil merdivenle ölç (1600 / 1366 / 1280 / 1180 / 1093 / 1024 px; Win
 - 2026-11-17: grid kolon filtresi kutusu düz aramaya indirildi, koşullar **Filtre…** penceresine taşındı (§6.4; kaynak
   2026-11-15 kararı); wildcard yardımcısı yalnız seçim ekranı/VH'ye daraltıldı; satır modu ve `rowsUpdated` sürüme
   bağlandı (`app-skeleton.md` §7.1); m.Table için util yazımı DUR → sor kuralına bağlandı.
+- 2026-12-15 (uyum turu 9, kulvar U): rapor ekranında util artık kopyalanmaz, projenin ortak kütüphanesinden bağlanır
+  (`ortak-kutuphane.md`); `app/` kütüphane tüketicisi oldu, kopya util gövdesi `app-bagimsiz/`'e taşındı; seçim ekranı
+  varyantı (`SecimVaryanti`), toplam / ara toplam (yöntem A) ve Toplam'lı grid satır modu istisnası eklendi.
 - Karar kaydının ilk (m.Table + columnmenu + infoToolbar) gövdesi kanonik değil, §7 istisnasına indirildi.
 - `_parseSearchTerm` gövdesi kaynakta yoktu (yalnız eşleme tablosu); eşleme tablosuna göre yazıldı ve ölçüm notu eklendi.
 - Salt-okunur rapor backend reçetesi (wrapper view entity + DCL + SRVD/SRVB, conversion exit'li alan `cast`) alınmadı →

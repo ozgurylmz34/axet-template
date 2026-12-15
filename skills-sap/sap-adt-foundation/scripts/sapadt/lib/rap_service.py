@@ -3,7 +3,8 @@
 
 Yalnız araç katmanının (tools/atom.py, tools/query.py) kullandığı fonksiyonlar taşındı:
 `csrf`, `activate_and_verify` (+ `_activation_failures`, `_aktivasyon_yaniti_ok`),
-`publish_xml`, `PUBLISH_V2`, `publish_hukmu` (+ gövde okuyucu).
+`publish_xml`, `PUBLISH_V2`, `publish_hukmu` (+ gövde okuyucu), `hub_kaydi_olc` (yayın sonrası
+hub kaydı IWSG/IWOM paket + istek ölçümü — salt okur SELECT'ler; ayrıntı dosya sonunda).
 
 Bilinçli olarak TAŞINMAYANLAR: `step_*` adımları ve modül sabitleri (paket/servis/CDS adları
 belirli bir müşteri projesine gömülüydü) ve `__main__` CLI'si. aXet'te SRVD/SRVB/BDEF yaratma
@@ -218,4 +219,302 @@ def publish_hukmu(status_code, body: str) -> dict:
     out["publish_notice"] = (
         "PUBLISH ÖLÇÜLEMEDİ — gövdede TANINMAYAN SEVERITY %s (tanınan: OK/ERROR). Başarı "
         "SAYILMADI: `$metadata` ile teyit et. %s" % (severities, mesaj or ""))
+    return out
+
+
+# ── YAYIN SONRASI GATEWAY HUB KAYDI: PAKET + İSTEK ÖLÇÜMÜ (salt okur) ─────────────────────────────
+# Kaynak: ekip çekirdeğindeki `create_rap_service.hub_kaydi_olc` (2026-11/12); aXet uyarlaması aşağıda.
+# ÖLÇÜLEN KUSUR (çekirdekte, DEV, salt okur): ADT publish (`publishjobs`) SEVERITY=OK döner, `$metadata`
+# 200 verir, ama hub kaydını (R3TR IWSG + R3TR IWOM) `$TMP`'de ve hiçbir isteğe girmemiş bırakır ⇒
+# paketten kurulan taşıma servisi hedefe GÖTÜRMEZ; kusur yalnız taşımada görünür.
+# NEDEN `$TMP` (SAP standart kaynağı okundu, S/4 2025): SAP TASARIMIDIR — `CL_ADT_ODATAV2_PUBLISH_RES`
+# → `CL_ODATAV2_BINDING_TYPE_IMPL.publish_service` → `CL_RAP_SERVICE_BINDING_V2~publish_locally`;
+# `publish_locally` imzasında paket/istek parametresi YOK, gövdede `iv_package = '$TMP'`. ⇒ İsteğe
+# paket/istek eklemek işe YARAMAZ; pakete alma AYRI bir adımdır (her yayından sonra, taşımadan önce).
+# KARAR: OA2S hükme GİRMEZ, yalnız bilgi (sağlıklı serviste de `$TMP`'de ölçüldü — her yayında gürültü olurdu).
+# KARAR: uyarıdır, `ok`/dönüş DÜŞMEZ (`$TMP` deneme servisi meşrudur). Bulunamayan kayıt "taşınabilir"
+# SAYILMAZ ⇒ ÖLÇÜLEMEDİ (bulunamadı ≠ yok).
+# AD KAYNAĞI: IWSG/IWOM adı önce OKUNUR — `/IWFND/I_MED_SRH` (`OBJECT_NAME` = SRVB adı → `SRV_IDENTIFIER`
+# = TADIR IWSG adı) → `/IWFND/I_MED_SRG` (`SRV_IDENTIFIER` → `MODEL_IDENTIFIER` = TADIR IWOM adı; birden
+# çok model varsa HEPSİ zorunlu). `IS_ACTIVE` (domain `/IWFND/MED_MDL_ACTIVE_FLAG`): `A` = Active,
+# `I` = Inactive; yalnız `I` hükümden düşer, boş/bilinmeyen değer SIKI yönde zorunlu kalır, hepsi `I`
+# ise hepsi zorunlu. Sürüm SRH `SERVICE_VERSION` kolonundan; kolon boşsa `SRV_IDENTIFIER` sonundaki `_<VER>`.
+# ⚠ SRH/SRG SAP İÇ tablolarıdır, released DEĞİL — sürüm değişiminde kırılabilir. Zincir okunamazsa ya da
+# kayıt döndürmezse ESKİ yol: Z adı türetilir (`<SRVB>_<VER>`, IWOM `…_BE`); namespace'li binding'de IWOM
+# adı TAHMİN EDİLMEZ (model adı servis adından çıkmaz, emsal `…_MDL_<VER>_BE`) ⇒ IWOM ÖLÇÜLEMEDİ.
+# Namespace'li binding (`/<NS>/X`): IWSG/OA2S adayları `/<NS>/X_<VER>` (birincil) + namespace'siz
+# `X_<VER>` (artık adayı; bildirimde gözlendi, SAP kaynağında yeniden üretilemedi). Birincil bulunursa
+# hüküm yalnız ondan kurulur, artık `bilgi`ye `artik: True` ile düşer.
+# Bu ölçüm `$metadata` HTTP probunun yerini TUTMAZ (tablo kaydı ≠ servis çalışıyor).
+# aXet: sorgular `adt.run_query` (ADT datapreview/freestyle — `adt_sql_query` okuma aracıyla AYNI
+# kütüphane ucu); yalnız SELECT; ad SQL'e girmeden süzülür. Canlı sistemde aXet tarafında ÖLÇÜLMEDİ
+# (çevrimdışı testler: tests/test_publish_hub_kaydi.py).
+HUB_HUKUM_TURLERI = ("IWSG", "IWOM")
+HUB_BILGI_TURLERI = ("OA2S",)
+_HUB_AD_RE = re.compile(r"^[A-Z0-9_/]{1,40}$")
+_DP_NS = "{http://www.sap.com/adt/dataPreview}"
+_HUB_SRH = "/IWFND/I_MED_SRH"     # SRVB adı → hub servis kimliği (= TADIR IWSG adı); released DEĞİL
+_HUB_SRG = "/IWFND/I_MED_SRG"     # hub servis kimliği → model kimliği (= TADIR IWOM adı); released DEĞİL
+_SRG_PASIF = frozenset({"I"})     # /IWFND/MED_MDL_ACTIVE_FLAG: I = Inactive (A = Active)
+
+
+def _datapreview_satirlari(xml_metni):
+    """`datapreview/freestyle` yanıtı → satır sözlükleri. Değer `<dataSet><data>` ELEMAN METNİNDEDİR;
+    kolonsuz gövde yalnız `totalRows`=0 diyorsa meşru boştur, aksi hâlde tanınmayan yanıttır (ValueError)."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml_metni)
+    kolonlar = {}
+    for col in root.iter(_DP_NS + "columns"):
+        meta = col.find(_DP_NS + "metadata")
+        ad = (meta.get(_DP_NS + "name") if meta is not None else "") or ""
+        kolonlar[ad.upper()] = [(d.text or "").strip() for d in col.iter(_DP_NS + "data")]
+    if not kolonlar:
+        toplam = root.find(".//" + _DP_NS + "totalRows")
+        if toplam is not None and (toplam.text or "").strip() == "0":
+            return []
+        raise ValueError("datapreview yanıtında kolon yok")
+    n = max(len(v) for v in kolonlar.values())
+    return [{k: (v[i] if i < len(v) else "") for k, v in kolonlar.items()} for i in range(n)]
+
+
+def hub_kaydi_adlari(srvb, version="0001"):
+    """{tür: [aday OBJ_NAME…]} — listenin İLK elemanı BİRİNCİL addır, kalanı artık adayıdır.
+    TÜRETİLMİŞ adlar (zincir boş/okunamazken eski yol; ad doğrulaması her durumda burada).
+    Geçersiz ad/sürüm → ValueError (SQL'e literal girmez)."""
+    from utils.ad_politikasi import ad_namespace
+    ad = _ascii_buyuk(srvb)
+    ver = str(version or "").strip()
+    # `[0-9]`, `\d` DEĞİL: `\d` Unicode rakamı ("١") da kabul eder ve `int()` onu sayıya çevirir.
+    if not _HUB_AD_RE.match(ad) or not re.fullmatch(r"[0-9]{1,4}", ver):
+        raise ValueError("binding adı/sürümü ölçüme uygun değil: %r / %r" % (srvb, version))
+    ver = ver.zfill(4)
+    kokler = [ad]
+    ns = ad_namespace(ad)
+    if ns:
+        kokler.append(ad[len(ns):])         # namespace'siz artık adayı
+    iwsg = ["%s_%s" % (k, ver) for k in kokler]
+    iwom = [] if ns else [iwsg[0] + "_BE"]  # namespace'li model adı türetilemez — tahmin YOK
+    return {"IWSG": iwsg, "IWOM": iwom, "OA2S": list(iwsg)}
+
+
+def _ascii_buyuk(deger):
+    """Ad büyük harfe ÇEVRİLMEDEN ÖNCE ASCII denetlenir: `upper()` ASCII dışı harfi ASCII'ye katlar
+    ('zuı_srv' → 'ZUI_SRV', 'ſ' → 'S', 'ﬀ' → 'FF') ve BAŞKA bir nesnenin kaydı ölçülür. ASCII değilse "" döner
+    (`_HUB_AD_RE` boşu reddeder → çağıran ValueError fırlatır)."""
+    s = str(deger or "").strip()
+    return s.upper() if s.isascii() else ""
+
+
+def _sql_liste(degerler):
+    return ", ".join("'%s'" % d for d in degerler)
+
+
+def _hub_ad(deger):
+    """SAP'den okunan ad SQL literaline girmeden aynı süzgeçten geçer (tırnak/uzunluk)."""
+    a = _ascii_buyuk(deger)
+    if not _HUB_AD_RE.match(a):
+        raise ValueError("SRH/SRG'den okunan ad ölçüme uygun değil: %r" % (deger,))
+    return a
+
+
+def _srh_surumu_uyar(satir, ver):
+    """SRH satırı istenen sürümde mi: `SERVICE_VERSION` doluysa ondan (sayısal kıyas), boşsa
+    `SRV_IDENTIFIER` sonundaki `_<VER>` ekinden."""
+    if not re.fullmatch(r"[0-9]{1,4}", str(ver)):   # int(ver) yalnız ASCII sürümle
+        return False
+    sv = str(satir.get("SERVICE_VERSION", "")).strip()
+    if sv:
+        return bool(re.fullmatch(r"[0-9]+", sv)) and int(sv) == int(ver)   # isdigit() Unicode rakamı kabul eder
+    return str(satir.get("SRV_IDENTIFIER", "")).strip().upper().endswith("_" + ver)
+
+
+def hub_zinciri_oku(adt, srvb, version="0001"):
+    """SRH → SRG zinciri: {"IWSG": [...], "IWOM": [...]} — boş liste = o eksende kayıt YOK.
+    İki salt okur SELECT; SRH boşsa SRG sorgulanmaz. Hata/tanınmayan yanıt istisna olarak ÇAĞIRANA
+    gider (`hub_kaydi_olc` eski yola düşer)."""
+    ad = _hub_ad(srvb)
+    ver = str(version or "").strip()
+    if not re.fullmatch(r"[0-9]{1,4}", ver):        # savunma derinliği: çağıran doğrulamış olsa da
+        raise ValueError("sürüm ölçüme uygun değil: %r" % (version,))
+    ver = ver.zfill(4)
+    srh = _datapreview_satirlari(adt.run_query(
+        "SELECT SRV_IDENTIFIER, OBJECT_NAME, SERVICE_VERSION FROM %s WHERE OBJECT_NAME = '%s'"
+        % (_HUB_SRH, ad), row_number=50))
+    iwsg = sorted({_hub_ad(s.get("SRV_IDENTIFIER")) for s in srh
+                   if str(s.get("OBJECT_NAME", "")).strip().upper() == ad and _srh_surumu_uyar(s, ver)})
+    if not iwsg:
+        return {"IWSG": [], "IWOM": []}
+    srg = _datapreview_satirlari(adt.run_query(
+        "SELECT SRV_IDENTIFIER, MODEL_IDENTIFIER, IS_ACTIVE FROM %s WHERE SRV_IDENTIFIER IN ( %s )"
+        % (_HUB_SRG, _sql_liste(iwsg)), row_number=50))
+    ilgili = [s for s in srg if str(s.get("SRV_IDENTIFIER", "")).strip().upper() in iwsg
+              and str(s.get("MODEL_IDENTIFIER", "")).strip()]
+    secili = [s for s in ilgili if str(s.get("IS_ACTIVE", "")).strip().upper() not in _SRG_PASIF] or ilgili
+    iwom = sorted({_hub_ad(s.get("MODEL_IDENTIFIER")) for s in secili})
+    return {"IWSG": iwsg, "IWOM": iwom}
+
+
+_HUB_TMP_TASARIM = (
+    "`$TMP` SAP tasarımıdır: ADT local publish hub kaydını `$TMP`'ye yazar "
+    "(`CL_RAP_SERVICE_BINDING_V2~publish_locally`, `iv_package = '$TMP'`; paket/istek parametresi yok) "
+    "⇒ pakete alma AYRI adımdır, her yayından sonra ve taşımadan önce yapılır. ")
+_Z_ELLE_YOL = (
+    "Z adlı servis: SE03 ile mevcut IWSG/IWOM'u servisin paketine ve bir isteğe al → TADIR/E071 ile "
+    "doğrula; reddedilirse kaydı /IWFND/MAINT_SERVICE ile yeniden yap.")
+_NS_ELLE_YOL = (
+    "Namespace'li servis: elle yol unpublish → /IWFND/MAINT_SERVICE'te `%s` teknik ad + model + paket + "
+    "istek → TADIR/E071/`$metadata` ile doğrula (yayınlıyken SRVB paketi değiştirilemez; servis arada 403 "
+    "ile kapalı kalır). Namespace'siz (Z→NS) kaydı NS paketine almak reddedilebilir; böyle bir kayıt "
+    "oluşmuşsa IWSG/IWOM TADIR artığı `$TMP`'de kalır (bu ölçüm onu `bilgi`de artık olarak gösterir).")
+_IWOM_TURETILEMEZ = (
+    "IWOM ÖLÇÜLEMEDİ: SRH→SRG zinciri model kaydı döndürmedi ve namespace'li binding'de model adı servis "
+    "adından türetilemez (emsal `…_MDL_<VER>_BE`) — TADIR IWOM'u elle kontrol et.")
+
+
+def hub_kaydi_hukmu(tadir, e071, adlar, srvb, zorunlu=None):
+    """Saf hüküm: TADIR + E071 satırları → {hukum, nesneler, bilgi, aranan[, notice]}.
+
+    `zorunlu` ({tür: [ad…]}, zincirden OKUNAN adlar) verilen türde listedeki HER ad hükme girer;
+    verilmeyen türde aday listesinin ilk elemanı BİRİNCİL addır (bulunursa artık hükme girmez).
+    hukum: `tasinabilir` (IWSG ve IWOM bulundu, ikisi de `$` ile başlamayan pakette ve en az bir
+           istekte) · `uyari` (hükme giren bir hub nesnesi yerel pakette ya da hiçbir istekte değil)
+           · `olculemedi` (hükme giren türlerden biri bulunamadı ya da adı türetilemedi)."""
+    from utils.ad_politikasi import ad_namespace
+    ns = ad_namespace(str(srvb or "").strip().upper())
+    zorunlu = zorunlu or {}
+    istekler = {}
+    for s in e071:
+        istekler.setdefault((s.get("OBJECT", ""), s.get("OBJ_NAME", "")), set()).add(s.get("TRKORR", ""))
+    nesneler, bilgi, sorunlar, eksik, turetilemez, eksik_adlar = [], [], [], [], [], {}
+    for tur in HUB_HUKUM_TURLERI + HUB_BILGI_TURLERI:
+        adaylar = adlar.get(tur, [])
+        if tur in HUB_HUKUM_TURLERI and not adaylar:
+            turetilemez.append(tur)
+            continue
+        bulunan = [s for s in tadir if s.get("OBJECT") == tur and s.get("OBJ_NAME") in adaylar]
+        if tur in zorunlu:                          # zincirden okunan ad: HER biri zorunlu
+            hukme = [s for s in bulunan if s.get("OBJ_NAME") in zorunlu[tur]]
+            kayip = sorted(set(zorunlu[tur]) - {s.get("OBJ_NAME") for s in hukme})
+        else:
+            birincil = [s for s in bulunan if s.get("OBJ_NAME") == adaylar[0]]
+            hukme = birincil or bulunan             # birincil varsa artık hükme GİRMEZ
+            kayip = [] if bulunan else list(adaylar)
+        for s in bulunan:
+            paket = s.get("DEVCLASS", "")
+            ist = sorted(i for i in istekler.get((tur, s.get("OBJ_NAME")), set()) if i)
+            kayit = {"object": tur, "obj_name": s.get("OBJ_NAME"), "devclass": paket,
+                     "yerel_paket": paket.startswith("$"), "istekler": ist}
+            if s not in hukme:
+                kayit["artik"] = True
+            if tur not in HUB_HUKUM_TURLERI or s not in hukme:
+                bilgi.append(kayit)
+                continue
+            nesneler.append(kayit)
+            if kayit["yerel_paket"]:
+                sorunlar.append("%s %s yerel pakette (%s)" % (tur, kayit["obj_name"], paket))
+            if not ist:
+                sorunlar.append("%s %s hiçbir istekte değil (E071)" % (tur, kayit["obj_name"]))
+        if tur in HUB_HUKUM_TURLERI and kayip:
+            eksik.append(tur)
+            eksik_adlar[tur] = kayip                # notice yalnız BULUNAMAYAN adları yazar
+    out = {"nesneler": nesneler, "bilgi": bilgi, "aranan": adlar}
+    if sorunlar:
+        out["hukum"] = "uyari"
+        out["notice"] = (
+            "HUB KAYDI TAŞINAMAZ OLABİLİR (%s): %s. Yayın başarılı ve `$metadata` 200 olsa da paketten "
+            "kurulan taşıma bu kaydı hedefe götürmez. " % (srvb, "; ".join(sorunlar)))
+        if any(n["yerel_paket"] for n in nesneler):
+            out["notice"] += _HUB_TMP_TASARIM
+        out["notice"] += (_NS_ELLE_YOL % ns if ns else _Z_ELLE_YOL)
+        if eksik:
+            out["notice"] += " Ayrıca bulunamadı: %s." % "; ".join(
+                "%s=%s" % (t, "|".join(eksik_adlar[t])) for t in eksik)
+        if turetilemez:
+            out["notice"] += " " + _IWOM_TURETILEMEZ
+    elif eksik or turetilemez:
+        out["hukum"] = "olculemedi"
+        parcalar = []
+        if eksik:
+            parcalar.append(
+                "%s TADIR'da aranan adla bulunamadı (%s) — kayıt başka adla mı, yayından sonra mı "
+                "yazıldı ÖLÇÜLMEDİ, TADIR IWSG/IWOM'u elle kontrol et." % (
+                    ", ".join(eksik),
+                    "; ".join("%s=%s" % (t, "|".join(eksik_adlar[t])) for t in eksik)))
+        if turetilemez:
+            parcalar.append(_IWOM_TURETILEMEZ)
+        if nesneler:
+            parcalar.append("Ölçülen: " + ", ".join(
+                "%s %s → %s (%d istek)" % (n["object"], n["obj_name"], n["devclass"], len(n["istekler"]))
+                for n in nesneler) + ".")
+        out["notice"] = "HUB KAYDI ÖLÇÜLEMEDİ (%s): Bu bir 'taşınabilir' hükmü DEĞİLDİR — taşınabilir olduğu ölçülmedi. %s" % (srvb, " ".join(parcalar))
+    else:
+        out["hukum"] = "tasinabilir"
+    return out
+
+
+_AD_KAYNAGI_NOTU = {
+    "zincir": "IWSG/IWOM adı %s → %s zincirinden OKUNDU (SAP iç tabloları, released değil — sürüm "
+              "değişiminde kırılabilir)." % (_HUB_SRH, _HUB_SRG),
+    "turetildi_bos": "SRH→SRG zinciri bu binding için kayıt döndürmedi → ESKİ yol: ad servis adından "
+                     "türetildi (Z: `<SRVB>_<VER>` / `…_BE`; namespace'li IWOM türetilmez).",
+}
+
+
+def _zincirli_adlar(adlar, zincir):
+    """Zincirden okunan adları aday listesine işler → (adlar, zorunlu). Zincirin boş döndüğü eksen
+    ESKİ aday listesiyle kalır."""
+    yeni, zorunlu = dict(adlar), {}
+    if zincir.get("IWSG"):
+        artik = [a for a in adlar.get("IWSG", [])[1:] if a not in zincir["IWSG"]]
+        yeni["IWSG"] = list(zincir["IWSG"]) + artik
+        yeni["OA2S"] = list(yeni["IWSG"])
+        zorunlu["IWSG"] = list(zincir["IWSG"])
+    if zincir.get("IWOM"):
+        yeni["IWOM"] = list(zincir["IWOM"])
+        zorunlu["IWOM"] = list(zincir["IWOM"])
+    return yeni, zorunlu
+
+
+def hub_kaydi_olc(adt, srvb, version="0001"):
+    """Yayın sonrası hub kaydını ölç (salt okur SELECT'ler, `adt.run_query`): önce SRH→SRG zinciri
+    (ad OKUNUR), sonra TADIR + E071. ASLA istisna fırlatmaz: ölçüm düşerse `hukum: olculemedi` +
+    notice döner (yayının kendi hükmüne dokunmaz). `ad_kaynagi`: `zincir` | `turetildi_bos` |
+    `turetildi_okunamadi` | `ad_gecersiz` (+ `ad_kaynagi_notu`)."""
+    try:
+        adlar = hub_kaydi_adlari(srvb, version)
+    except ValueError as exc:
+        return {"hukum": "olculemedi", "nesneler": [], "bilgi": [], "ad_kaynagi": "ad_gecersiz",
+                "ad_kaynagi_notu": "binding adı/sürümü ölçüme uygun değil — hiçbir sorgu gönderilmedi.",
+                "notice": "HUB KAYDI ÖLÇÜLEMEDİ: %s" % exc}
+    zorunlu, kaynak, notu = {}, "turetildi_bos", _AD_KAYNAGI_NOTU["turetildi_bos"]
+    try:
+        zincir = hub_zinciri_oku(adt, srvb, version)
+        if zincir["IWSG"]:
+            adlar, zorunlu = _zincirli_adlar(adlar, zincir)
+            kaynak, notu = "zincir", _AD_KAYNAGI_NOTU["zincir"]
+            if not zincir["IWOM"]:
+                notu += " SRG model kaydı döndürmedi → IWOM ekseni eski yolla."
+    except Exception as exc:                                     # noqa: BLE001 — zincir yan kanaldır
+        kaynak = "turetildi_okunamadi"
+        notu = ("SRH→SRG zinciri OKUNAMADI (%s: %s; SAP iç tabloları, released değil — sürüm "
+                "değişiminde kırılabilir) → ESKİ yol: ad servis adından türetildi."
+                % (type(exc).__name__, str(exc)[:120]))
+    ek = {"ad_kaynagi": kaynak, "ad_kaynagi_notu": notu}
+    tumu = sorted({a for v in adlar.values() for a in v})
+    turler = _sql_liste(HUB_HUKUM_TURLERI + HUB_BILGI_TURLERI)
+    try:
+        tadir = _datapreview_satirlari(adt.run_query(
+            "SELECT OBJECT, OBJ_NAME, DEVCLASS FROM TADIR WHERE PGMID = 'R3TR' AND OBJECT IN ( %s ) "
+            "AND OBJ_NAME IN ( %s )" % (turler, _sql_liste(tumu)), row_number=50))
+        e071 = _datapreview_satirlari(adt.run_query(
+            "SELECT TRKORR, OBJECT, OBJ_NAME FROM E071 WHERE PGMID = 'R3TR' AND OBJECT IN ( %s ) "
+            "AND OBJ_NAME IN ( %s )" % (turler, _sql_liste(tumu)), row_number=500))
+        out = hub_kaydi_hukmu(tadir, e071, adlar, srvb, zorunlu)
+    except Exception as exc:                                     # noqa: BLE001 — ölçüm yan kanaldır
+        out = {"hukum": "olculemedi", "nesneler": [], "bilgi": [], "aranan": adlar,
+               "notice": "HUB KAYDI ÖLÇÜLEMEDİ (%s): TADIR/E071 ölçümü düştü — %s: %s"
+                         % (srvb, type(exc).__name__, str(exc)[:200])}
+    out.update(ek)
+    if out.get("notice"):
+        out["notice"] += " Ad kaynağı: " + notu
     return out

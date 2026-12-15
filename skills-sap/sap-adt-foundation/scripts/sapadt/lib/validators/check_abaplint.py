@@ -36,7 +36,7 @@ if sys.platform == 'win32' and hasattr(sys.stdout, 'reconfigure'):
 
 CONFIG = Path(__file__).resolve().parents[1] / 'abaplint' / 'abaplint.json'
 
-# Sürüm PİNLİ (2026-07-26; BUMP 2026-08-28: 2.120.5 → 2.120.38; BUMP 2026-10-19: → 2.120.64; BUMP 2026-10-28: → 2.120.89). Pin'siz `@abaplint/cli`
+# Sürüm PİNLİ (2026-07-26; BUMP 2026-08-28: 2.120.5 → 2.120.38; BUMP 2026-10-19: → 2.120.64; BUMP 2026-10-28: → 2.120.89; BUMP 2026-12-15: → 2.120.141). Pin'siz `@abaplint/cli`
 # her koşumda upstream latest'i çeker → lint davranışı bizden habersiz değişir (upstream'de
 # 2 haftada 43 commit) + tedarik-zinciri yüzeyi. Bump = BİLİNÇLİ karar: burayı güncelle,
 # bir class/program üzerinde koş, farkı gör.
@@ -64,7 +64,13 @@ CONFIG = Path(__file__).resolve().parents[1] / 'abaplint' / 'abaplint.json'
 # ETARGET → FAIL (C-ABLINT-FAILOPEN) ⇒ pin gerçekten çekilen sürümü belirliyor. 2.120.84 BDEF ayrıştırıcısı getirdi;
 # bu gate yalnız `.clas.abap`/`.prog.abap` aldığı için `.bdef` kapsam dışı kalır (bump bunu değiştirmez).
 # Fetch edilemezse (offline/cache yok) aşağıdaki except → SKIP (reviewer kırılmaz, mevcut davranış).
-ABAPLINT_PIN = '@abaplint/cli@2.120.89'
+# 2026-12-15 bump'ı (2.120.89 → 2.120.141; ekip çekirdeği ara adımı 2.120.111 ile 23 = 23, son adımı 231 dosyada
+# 36 = 36 bulgu birebir). Bu repoda AYNI YÖNTEMLE YAN YANA ÖLÇÜLDÜ: repodaki 14 ABAP dosyası (8 `.clas.abap` +
+# 6 `.prog.abap`; fixture + şablon), bu gate ile dosya başına SIRALI koşum, iki sürüm:
+#   2.120.89 → 6 OK · 8 FINDING · toplam 11 bulgu   ·   2.120.141 → aynı
+# Sürüm adı dışında tüm çıktı (bulgu satırları + AXET-GATE-STATUS + çıkış kodu) 14/14 dosyada BİREBİR AYNI.
+# Negatif kontrol: 2.120.9999 → npm ETARGET → FAIL measured=false (C-ABLINT-FAILOPEN).
+ABAPLINT_PIN = '@abaplint/cli@2.120.141'
 ISSUE_RE = re.compile(r'^(.*\.abap)\[(\d+),\s*(\d+)\]\s*-\s*(.+?)\s*\(([a-z_]+)\)\s*\[[EWI]\]\s*$')
 
 # ⛔ FAIL-OPEN KİLİDİ (2026-08-14) — "bulgu satırı görmedim" ≠ "temiz".

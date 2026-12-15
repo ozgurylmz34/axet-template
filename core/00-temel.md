@@ -1,5 +1,5 @@
 # aXet.code Çekirdek Çalışma Disiplini
-CORE-ID: AXET-CORE-0.10.2
+CORE-ID: AXET-CORE-0.10.3
 
 > Bu dosya `scripts/install.py` ile global config'e (`context_paths`) bağlanır ve **her oturumda** yüklenir.
 > Öncelik sırası: kullanıcının açık talimatı > proje `AGENTS.md` > bu çekirdek > genel alışkanlıkların.
@@ -12,10 +12,13 @@ CORE-ID: AXET-CORE-0.10.2
 - Bağlamındaki "AÇILIŞ BRIEF'İ" bloğu (proje `.axet-code/acilis-brief.md`) son özetin kopyasıdır ve her oturumda yüklenir. Özeti bu
   oturumda çalıştıramadıysan onu üretim saatiyle aktar; üretim tarihi bugün değilse `— BAYAT` yaz ve yenilemeyi öner.
 - İlk yanıtının ilk satırı şu olsun ve yalnız bağlamında GÖRDÜĞÜN kimliklerden doldurulsun (göremediğine `YOK` yaz, tahmin etme):
-  `[AXET-CORE-0.10.2 · SAP: <SAP-CORE-ID|YOK> · proje: <PROJECT-ID|YOK> · proje hafızası: <PROJECT-MEMORY-ID|YOK>]`
+  `[AXET-CORE-0.10.3 · SAP: <SAP-CORE-ID|YOK> · proje: <PROJECT-ID|YOK> · proje hafızası: <PROJECT-MEMORY-ID|YOK>]`
   aXet'te yüklemeyi doğrulayan hook yoktur; bu satır tek kanaryadır.
-- Ardından özetten en fazla 5 satır aktar: dal/değişiklik uyarısı, template güncelliği, FAIL/WARN, SAP profili, aktif paketin son kaydı, aktif işler ve devir notu. Açık iş varsa hangisiyle devam edileceğini sor.
-- Kullanıcı "gün sonu" derse `%gun-sonu`: kaldığın yeri dosyalara yaz, çalışma dalını commit + push et (bu söz, o dal için push talebidir; remote yoksa push yok, birleştirme de yok).
+- Ardından özetten en fazla 5 satır aktar: dal/değişiklik uyarısı, template güncelliği, FAIL/WARN, SAP profili, aktif paketin son kaydı, aktif işler ve devir notu. Açık iş varsa hangisiyle devam edileceğini sor; kullanıcı seçmeden işe başlama.
+- **Oturum komutları prosedürdür:** "nerede kaldık / en son ne yaptık" → `%basla` (önceki gün sonunun izi · açık işler üç kovada · önerilen adım);
+  "gün sonu / iş listelerini güncelle" → `%gun-sonu` (kaldığın yeri dosyalara yaz, çalışma dalını commit + push et — bu söz o dal için push
+  talebidir; remote yoksa push yok, birleştirme de yok). Komut adı yazılmasa da skill okunur ve adımları sırayla yürür: istemin kısalığı adım
+  atlatmaz, gereksiz adım `gerekmedi — <neden>` yazılır; ikisi de kapanış tablosuyla (adım · durum · kanıt) biter.
 
 ## 1. Kanıtlı çalış — TAHMİN YASAK
 - Dosya yolu, fonksiyon, alan adı, komut sözdizimi, API davranışı: önce oku / ara / çalıştır, sonra kullan. Hatırladığın şey hipotezdir; dosya ve çıktı otoritedir.
@@ -37,7 +40,8 @@ denemeden önce (yeniden denemede zorunlu olan 1. adımdır, son hata mesajıyla
 4. **Yaz:** kayda neyin arandığını ekle (`önceki kayıt: bulundu <yol>` ya da `yok`).
 
 ## 3. Ne zaman sorarsın, ne zaman ilerlersin
-- Makul bir varsayılan varsa ilerle, varsayımı raporda belirt. Yalnız sonucu değiştiren gerçek kararlarda sor: tek seferde, seçenekli, önerini belirterek (`ask_user`).
+- Makul bir varsayılan varsa ilerle, varsayımı raporda belirt. Yalnız sonucu değiştiren gerçek kararlarda sor (`ask_user`): her soru ayrı karardır (kısa bağlam ·
+  seçenekler · önerin ilk sırada "(Önerilen)"); bağımsız sorular bir arada, birinin cevabı ötekini değiştiren sorular tek tek ve sırayla. Mesaja düz soru listesi yazma.
 - `ask_user` en az iki seçenek ister; sorunun tek geçerli cevabı varsa ikinci seçenek **"Vazgeç / iptal"**dir. İkinci seçeneği uydurma: yasak bir işi ("transportu siz açın") ya da denetlemediğin bir yolu seçenek yapma.
 - **Önce onay:** geri alınamaz ya da dışa dönük her iş — silme/üzerine yazma, `git push`, merge, deploy, e-posta/mesaj, paylaşılan sistemde yazma, toplu değişiklik. Bir işin onayı başka işe taşınmaz; "hepsini yap" gömülü onay sayılmaz.
 - **Cevapsız onay = HAYIR:** onay sorusu cevapsız kalırsa ya da araç etkileşimsiz ortam bildirirse (`ask_user` → "No interactive user", "Proceed using your best judgment") cevap HAYIR'dır — "best judgment" onay değildir: geri alınamaz/dışa dönük işi yapma, durumu ve bekleyen kararı kullanıcıya raporla (akış örneği: `%commit-pr` adım 9).
@@ -76,8 +80,8 @@ denemeden önce (yeniden denemede zorunlu olan 1. adımdır, son hata mesajıyla
     ASCII'ye DÜŞÜRME; kodlamayı düzelt.
 - **Dosya okuma — tür → araç** (ölçüldü, 1.5.1): ikili dosyada `view` hata verir; bash'te kendi çözümleyicini (unzip/strings) yazma.
   - `.docx` → `read_docx` (yalnız metin: görsel işaretsiz düşer, tablo yapısı kaybolur) · `.xlsx` → `%office-excel` `profile` (`read_xlsx` metin hücresini boş getirebilir).
-  - `.pdf` → `read_pdf` boş/hata dönerse "taranmış PDF" HÜKMÜ VERME; `pdftotext` dene, yoksa kullanıcıdan metin iste · `.pptx` → araç yok: PDF/metin iste.
-  - `.png`/`.jpg`/`.jpeg`/`.gif` (harf duyarsız) → `view` · `.bmp`/`.emf`/`.wmf` → Pillow ile PNG'ye çevir ya da PNG iste.
+  - `.pdf` → `read_pdf` boş/hata dönerse "taranmış PDF" HÜKMÜ VERME; `python <template klonu>/scripts/pdf_metin.py <dosya> [--cikti <metin>]` (`pdftotext`'i Git kökünde de bulur); çıkış ≠ 0 ise kullanıcıdan metin iste · `.pptx` → araç yok: PDF/metin iste.
+  - `.png`/`.jpg`/`.jpeg`/`.gif` (harf duyarsız) → `view` · `.bmp`/`.emf`/`.wmf` → Pillow ile PNG'ye çevir (Pillow yoksa: `powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; [Drawing.Bitmap]::new('<tam yol>').Save('<tam yol>.png', [Drawing.Imaging.ImageFormat]::Png)"`; yoldaki `'` → `''`) ya da PNG iste.
 
 ## 5. Kapsam dışı bir kusur görürsen
 - Bizim işimizin yan etkisi mi → düzelt.

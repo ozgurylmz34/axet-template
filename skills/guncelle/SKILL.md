@@ -67,9 +67,14 @@ python "<TMP>/scripts/guncelle.py" --klon "<KLON>" --help
 5. **`<TMP>/GUNCELLE.md`'yi oku ve adımlarını sırayla uygula.** Akışın sahibi o belgedir; adım
    listesini buraya kopyalama, oradan oku. Motoru DAİMA `python "<TMP>/scripts/guncelle.py"
    --klon "<KLON>" <altkomut>` biçiminde çağır — `<KLON>/scripts/guncelle.py`'yi çalıştırma.
+   **Kesintiden sonra** (429, ağ kesildi, oturum kapandı; kullanıcı "devam et" dedi): 1-4'ü yine yap
+   (motor yeniden çıkarılır), sonra `GUNCELLE.md` **0b** — `guncelle.py devam`'ın `SIRADAKİ:` satırındaki
+   adımdan sür; bitmiş adımı yeniden koşma, yapılmış seçimi yeniden sorma.
 6. **Vaka kartları.** Yargı gereken her dosya için kartını `guncelle.py kart <KOD>` ile oku
    (kart da `origin/main`'den gelir). Kartı okumadan o dosyaya dokunma.
-7. **Bitişte** motorun ürettiği `RAPOR.md`'yi AYNEN göster ve gerekiyorsa "aXet'i kapatıp aç" de.
+7. **Bitişte** motorun ürettiği `RAPOR.md`'yi AYNEN göster, ardından kapanış çıktısındaki
+   `YENİDEN BAŞLAT:` satırını AYNEN aktar ve onun dediğini yap (`GUNCELLE.md` 15: install.py gerekiyorduysa
+   kapanış onu koştu, tekrar koşma; `BAŞARISIZ` diyorsa satırdaki komutu kullanıcıya ver).
    Kapanış `KAPANDI — test borcu var: %testler` dediyse bunu da söyle: koşulmayan takımlar yeşil
    DEĞİLDİR; kullanıcı isterse güncellemeden sonra `%testler` ile koşar (süreyi `%testler` önce söyler).
    RAPOR'da ya da sonrasında `doctor` FAIL/WARN satırı görürsen her birini `<KLON>/docs/onboarding.md` §5 "`doctor` bir şey bulursa" üç sınıfına koy

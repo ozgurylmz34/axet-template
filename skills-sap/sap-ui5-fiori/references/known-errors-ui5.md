@@ -121,6 +121,11 @@
 | Statik varlık kıyası 12/12 bayat | Enjekte meta, ham bayt kıyası | §5 |
 | Başka süreçler de kapandı | `taskkill /IM node.exe` | §1.3 |
 | Deploy yarıda durduruldu, "hiçbir şey yazılmadı" sanıldı | BSP (`WAPA`) + ICF düğümleri yaratılmış, nesne transport görevine yazılmış olabilir | `deploy-and-local-run.md` §4 |
+| Kütüphane deploy'u "Successful" ama BSP kökünde `resources/<ns>/…` altında (yanlış kök) | Namespace düzenli `dist/resources/` (build `--output-style Flat` değil) | `deploy-and-local-run.md` §3.5 · `ortak-kutuphane.md` §2 (`deploy_ui` deploy ÖNCESİ reddeder) |
+| Kütüphane deploy'u `--anliksiz` istiyor / `verify --tam` ÖLÇÜLEMEDİ | Anlık görüntü + tam liste katmanı kütüphane için yok (bilinçli, fail-closed) | `deploy-and-local-run.md` §3.5 |
+| Toplam'lı gridde Genel Toplam satırı yalnız kaydırınca görünür | Grid `rowMode` ile kurulmuş (UI5 1.120.23: `fixedBottomRowCount` yok sayılır) | `ortak-kutuphane.md` §0 madde 5 · §6.1 |
+| Rapor açılışta `SecimVaryanti` modülü 404 | Projedeki kütüphane şablondan eski (seçim varyantı 1.1.0'da geldi) | `ortak-kutuphane.md` §1 |
+| Seçim varyantı ★ açılışta Enter'lanmamış yazıyı siliyor | `kirliMi` kancası verilmemiş | `ortak-kutuphane.md` §3.3 · FE-58 |
 | Maket/yerel çalıştırmada CDN sürümü "var" (`sap-ui-version.json` 200) ama kütüphaneler 404 | Sürüm dosyası kütüphanelerin dağıtıldığını kanıtlamaz | Kullanılacak kütüphane dosyasını (`sap/m/library.js`) ölç, tarayıcıda 404 say. Teslim edilen uygulama CDN kullanmaz (`app-skeleton.md` §7) |
 
 ---

@@ -29,9 +29,9 @@ Kullanım:
 NAMESPACE'Lİ SERVİS (2026-11-17): `/<NS>/<AD>` servisinin kökü `/sap/opu/odata/<ns>/<AD>` (`sap/` DEĞİL). Model
 haritası bu yolu `/NS/<AD>` olarak çözer; `sap/` yolu her yerde ÖNCELİKLİDİR (eski davranış aynen). Ana servis
 manifest'ten seçilirken namespace'li yol YALNIZ müşteri namespace'iyse seçilir (projede `sap-project.json` →
-`customer_namespaces` + `.conn_adt`; kök `--project-dir` ya da cwd) — SAP'nin kendi servisi (`/IWFND/…`) ana servis
-SEÇİLMEZ, eski davranış (exit 2) kalır. Çözüm foundation `ad_politikasi`'ndan; yüklenemezse namespace yolu
-çözülmez (eski davranış). Namespace'li gerçek bir servise istek aXet'te ÖLÇÜLMEDİ.
+`customer_namespaces`; Z257: `.conn_adt` gerekmez; kök `--project-dir` ya da cwd) — SAP'nin kendi servisi
+(`/IWFND/…`) ana servis SEÇİLMEZ, eski davranış (exit 2) kalır. Çözüm foundation `ad_politikasi`'ndan;
+yüklenemezse namespace yolu çözülmez (eski davranış). Namespace'li gerçek bir servise istek aXet'te ÖLÇÜLMEDİ.
 
 Çıkış: 0 KIRMIZI yok (hüküm satırını OKU: TEMİZ / eksen ÖLÇÜLMEDİ / UYARI)
        1 en az bir KIRMIZI (yapısal) uyumsuzluk
@@ -373,8 +373,9 @@ def main() -> int:
     ap.add_argument("--service", help="ana OData servis adı (yoksa manifest'ten)")
     ap.add_argument("--metadata-for", action="append", default=[], metavar="SERVIS=DOSYA",
                     help="ikincil servis metadata dosyası (tekrarlanabilir)")
-    ap.add_argument("--project-dir", help="proje kökü (sap-project.json customer_namespaces + .conn_adt); "
-                                          "yalnız namespace'li ana servis seçimi için (varsayılan: cwd)")
+    ap.add_argument("--project-dir", help="proje kökü (sap-project.json customer_namespaces); "
+                                          "yalnız namespace'li ana servis seçimi için. Verilmezse cwd'nin "
+                                          "projesinin bildirimi uygulanır — başka projeden koşuyorsan ver")
     a = ap.parse_args()
     if a.project_dir:
         pol = _ad_politikasi()

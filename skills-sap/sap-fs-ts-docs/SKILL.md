@@ -83,8 +83,8 @@ başta **KAPSAM** satırı basar (neye baktığı / bakmadığı); "0 bulgu" yal
 
 ### 2. FS akışı
 1. Girdileri oku; şablonun bölüm yapısını ve istenen kapsamı kullanıcıya bir paragrafta geri söyle.
-2. Girdi yetersizse **dur**: eksikleri araştırmayla bilgilendirilmiş sorulara çevir, **tek seferde, seçenekli ve önerili**
-   `ask_user` ile sor; yanıt gelmeden tam FS üretme. Kullanıcı "taslak olarak ilerle" derse boşluklar `[Varsayım]` etiketiyle.
+2. Girdi yetersizse **dur**: eksikleri araştırmayla bilgilendirilmiş sorulara çevir, **işe başlamadan, seçenekli ve önerili**
+   `ask_user` ile sor (biçim çekirdek §3: bağımsızlar bir arada, bağımlılar sırayla); yanıt gelmeden tam FS üretme. Kullanıcı "taslak olarak ilerle" derse boşluklar `[Varsayım]` etiketiyle.
 3. Şablonu bölüm bölüm doldur — tek bir `write`/`edit` çağrısının içeriği 150 satırı aşacaksa önce iskelet (başlıklar),
    sonra **her bölüm ayrı bir `edit` çağrısıyla**; 150 satırı aşan tek bölüm de bölünür (çekirdek §10: tek çağrıda uzun
    içerik model ağ geçidinde 504 aldı). Kullanıcının yazdığı her istek bir FR/KR'ye izlenebilir (İlke 1);
@@ -99,7 +99,7 @@ başta **KAPSAM** satırı basar (neye baktığı / bakmadığı); "0 bulgu" yal
    Etki alanı iddiası `%sap-adt-foundation` okumasıyla kanıtlanır (`adt_where_used`, `adt_impact_analysis`).
 3. **Genişletme seviyesi:** her madde için en düşük uygun seviye (anahtar kullanıcı → geliştirici/released API →
    yan uygulama → klasik); 4. seviyede istisna gerekçesi zorunlu (`references/ts-authoring.md` §4).
-4. **Developer geri-soru simülasyonu** yap; fonksiyonel kararları topla ve kullanıcıya tek seferde sor (eşleştirme,
+4. **Developer geri-soru simülasyonu** yap; fonksiyonel kararları topla ve kullanıcıya sor — bağımsızlar bir arada, bağımlılar sırayla (eşleştirme,
    dönüşüm, birim, kenar durumlar, kilit). Bunlar "build'de netleşir"e ertelenmez; §11-A yalnız teknik teyittir.
 5. TS'i yaz (tek dosya ya da beş parça + birleştirme). Obje adları `%sap-dev` → `references/naming.md`; DTEL/append
    adını kullanıcı verir; **mesaj envanteri tam** ve metinleri kullanıcıdan (≤ 73 karakter).

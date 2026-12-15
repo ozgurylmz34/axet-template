@@ -35,7 +35,10 @@ kapsam sayımı `config/permissions.json` içindeki `_aciklama` alanındadır; b
   çiftlerini denetler; üretilen jokersiz allow'lar bu kuraldan bilinçli muaftır, joker girerse muafiyet düşer
   (`tests/test_install.py::uretilen_izin_ihlalleri`).
 - **Kısa ask desenleri geniş sorar:** `*deploy_ui*` deploy dışı çağrılarda da onay ister (`deploy_ui.py --help`, `prepare`,
-  `verify`); `*Remove-It*` özyinelemesiz `Remove-Item` ve `Remove-ItemProperty`'yi de kapsar.
+  `verify`); `*Remove-It*` özyinelemesiz `Remove-Item` ve `Remove-ItemProperty`'yi de kapsar. `*.py --sil*` · `*py" --sil*` ·
+  `*py' --sil*` (`gecici_temizlik.py --sil` için) betik adını taşımaz (ask her deny'dan kısa olmalı): betikten hemen
+  sonra `--sil…` ile başlayan her python komutu (`x.py --silent`) onay sorar. `run` kipinde ask sormadan onaylandığı
+  için asıl onay `%gun-sonu`nun `ask_user` sorusudur.
 - **`rm` ailesinde karar asimetrisi (bilinçli, ölçüme dayalı):** `*rm --recursive*` **deny**'dir ama `*rm -rf *` ve
   `*rm -r *` **ask**'tır (yani `run` kipinde sormadan onaylanır). Uzun biçim yeni ve dar olduğu için deny yazıldı;
   kısa biçimler eski, geniş eşleşmeli ve uzunluk-ezme yüzeyini büyüttükleri için ask kaldı. *"Özyinelemeli silme

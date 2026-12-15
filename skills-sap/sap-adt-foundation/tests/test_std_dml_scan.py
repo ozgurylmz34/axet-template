@@ -165,12 +165,15 @@ class StdDmlNamespace(unittest.TestCase):
                  str([x.hedef for x in b]), ok)
         self.assertTrue(ok, b)
 
-    def test_baglanti_yoksa_kapali(self):
+    def test_baglanti_yoksa_bildirim_yeterli(self):
+        """Z257 (kullanıcı kararı 2026-12-15 "bildirim yeterli"): `.conn_adt` yokken de bildirilmiş /ZNS/ izinli;
+        bildirilmemiş /YABC/ bulgu (bağlantılı `test_bildirilmis_izinli_digeri_bulgu` ile AYNI hüküm)."""
         self._liste(["/ZNS/"])
         (self.kok / ".conn_adt").unlink()
-        b = tara("UPDATE /zns/tab SET a = 1.", "class")
-        ok = [x.hedef for x in b] == ["/ZNS/TAB"]
-        H.kaydet("B namespace bildirilmiş ama .conn_adt yok → kapalı (bulgu)", "1 bulgu", str([x.hedef for x in b]), ok)
+        b = tara("UPDATE /zns/tab SET a = 1.\nDELETE FROM /yabc/log WHERE x = 1.", "class")
+        ok = [x.hedef for x in b] == ["/YABC/LOG"]
+        H.kaydet("B namespace bildirilmiş, .conn_adt yok → /zns/ izinli, /yabc/ bulgu (Z257)", "1 bulgu",
+                 str([x.hedef for x in b]), ok)
         self.assertTrue(ok, b)
 
 

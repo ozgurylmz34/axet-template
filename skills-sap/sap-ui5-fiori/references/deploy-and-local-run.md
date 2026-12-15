@@ -94,7 +94,9 @@ builder:
 - Validation'daki **"application name must be prefixed with [ZZ1_]"** kaynak sistemde **yumuşak uyarıydı**: `Z…` adlı
   uygulamalar deploy oldu. Başka sistemde davranış DOĞRULANMADI.
 - **BSP adı = müşteri ad alanı:** `Z…`/`Y…` ya da projede bildirilmiş `/<NS>/…` (`sap-project.json` → `customer_namespaces`;
-  bildirim yalnız proje kökünde `.conn_adt` varken geçerlidir, yoksa namespace'li ad **reddedilir**). Karar tek yerde:
+  bağlantısız projede de bildirim yeterlidir; bildirilmemiş namespace'li ad **reddedilir**). Bildirim `--project-dir`
+  projesinden okunur; verilmezse komutun koştuğu dizinin projesinden — başka projeden koşuyorsan `--project-dir` ver.
+  Karar tek yerde:
   `sap-adt-foundation` müşteri ad politikası — `prepare` ve SAP yazma kapısı aynı kararı kullanır. Ad büyük harfe çevrilip
   denetlenir; 15 karakter sınırı ad'ın TAMAMINA uygulanır (namespace dahil). Namespace'li BSP'nin ICF yolu
   `/sap/bc/ui5_ui5/<ns>/<app>/` (küçük harf; Z/Y'de `/sap/bc/ui5_ui5/sap/<bsp>/`). ⚠ Namespace'li BSP'de 15 karakter
@@ -199,6 +201,34 @@ python <TEMPLATE>/skills-sap/sap-ui5-fiori/scripts/deploy_ui.py verify <app_mutl
 - Önce kuru deneme istenirse `npx --no-install fiori deploy --config ui5-deploy.yaml --testMode true --yes` → "Test run has
   indicated no problems" (bu da kullanıcı OK'u ister: sistemde doğrulama isteği yapar).
 
+### 3.5 UI5 reuse library kipi (`ui5.yaml` `type: library`) — projenin ortak ekran kütüphanesi
+
+Kütüphane (`templates/ui5-freestyle/library/`, `ortak-kutuphane.md`) aynı `deploy_ui.py` ile yayınlanır; akış aynıdır
+(`prepare` → statik kontroller → **kullanıcı OK'u** → `deploy` → canlı doğrulama). **Kütüphane tipi `ui5.yaml`'dan otomatik tanınır**
+(`type: library`; tip stdlib ile okunur, PyYAML gerekmez; okunamazsa — yinelenen anahtar, şema dışı tip, çoklu/boş belge, akış stili `{type: library}` — uygulama yolu koşar ve `webapp/` ya da
+`Component-preload.js` yok diye deploy ÖNCESİ reddedilir: fail-closed). Farklar:
+
+| Konu | Uygulama | Kütüphane |
+|---|---|---|
+| Kaynak kökü | `webapp/` | `src/<ns-yolu>/` (`src` altındaki TEK `.library`'nin dizini) |
+| Doğrulanan dosya | `Component-preload.js` | `library-preload.js` |
+| Build çıktısı | `dist/` (Namespace) | **`--output-style Flat`** zorunlu: `dist/resources/` varsa `prepare` ve `deploy` ÖNCESİ reddeder (`fiori deploy` dist'i OLDUĞU GİBİ yükler → BSP'ye `resources/<ns>/…` gider, "Deployment Successful" yine basılır) |
+| `.library` | — | zorunlu tanım dosyası; gizli-dosya (stray) kuralından MUAF (canlı library BSP'sinin kökünde de durur); gizli *dizin* altındaki aynı ad hâlâ ihlal |
+| Statik varlık (`verify_ui_static_assets.py`) | kaynak `webapp/<subdir>` | kaynak `src/<ns-yolu>/<subdir>`; Flat olmayan dist → OLCULEMEDI |
+
+**Ölçülmeyenler — kodda açıkça ÖLÇÜLEMEDİ basılır, sessiz PASS değil:** `verify --tam` (canlının tam dosya listesi) ve deploy
+sonrası `.canli/` anlık görüntüsü kütüphane için kurulmaz (aracın anlık görüntü / tam liste katmanı uygulama düzenine göre
+yazılı; test: `tests/test_deploy_ui_kutuphane.py` L4/L4b). **Gerçek BSP/ICF'de kütüphane yayını DOĞRULANMADI.**
+
+> ⚠ **Her kütüphane deploy'unda `drift` kapısı `--anliksiz` ister.** BSP canlıda VARSA ve `.canli/` anlık görüntüsü
+> yoksa `deploy` "canlıdaki değişiklik ezilebilir" diye DURUR (§7.4); kütüphane için anlık görüntü kurulamadığından bu durum
+> ilk deploy'dan sonraki HER deploy'da tekrarlanır. Kütüphanede FAIL iletisi `anlik-kur` / `indir` önermez (`anlik-kur`
+> kütüphanede ÖLÇÜLEMEDİ döner, `.canli/` yazmaz; `indir` uygulama iskeleti kurar — çıkmaz); yol aşağıdaki teyit + `--anliksiz`'dir. `--anliksiz` bu durumda **güvenlidir, şu koşulla**: yalnız canlı-yerel kayma
+> kıyasını atlar (kimlik · kapsam · transport · tier · hedef-sistem kapıları ve deploy sonrası `library-preload.js` hash
+> doğrulaması DURUR; canlı ≠ dist ise başarı beyan edilmez). Kullanıcı deploy'dan önce canlı kütüphanenin başkasınca
+> değiştirilmediğini (ör. `/UI5/APPIDX` güncelleme zamanı / son sürüm etiketi) teyit etmiş olmalı; `--anliksiz`'i model
+> kendiliğinden eklemez, kullanıcıya gerekçesiyle söyler. Kütüphane için anlık görüntü katmanı ayrı iştir.
+
 ## 4. Deploy hataları
 
 | Belirti | Sebep | Çözüm |
@@ -208,6 +238,8 @@ python <TEMPLATE>/skills-sap/sap-ui5-fiori/scripts/deploy_ui.py verify <app_mutl
 | "Deployment Successful" ama canlıda eski | `dist` bayat | `deploy_ui.py` akışı; `verify` → `STALE` |
 | 401 | CLI argümanıyla kimlik / `\r` / kilitli kullanıcı | §3.3 / §1.1 (b) — tekrar tekrar deneme yapma |
 | Canlı değişmedi ama `verify` OK | Tarayıcı/ICF önbelleği | `cb=` parametreli adres; kullanıcıya hard refresh |
+| Deploy sonrası transport kapsamı "eksik" görünüyor (14 dosya değişti, istek kaydında 4 satır) | Metin varlıkları (js/xml/html/json) isteğe `LIMU WAPP <BSP> <yol>` olarak düşer; **ikili varlıklar (PNG) `R3TR SMIM <GUID>` satırı** olarak düşer — `E071` üzerinde `obj_name LIKE '<BSP>%'` yalnız WAPP satırlarını getirir (kaynak ekip ölçümü: iki rapor deploy'unda 10 + 29 PNG süzgeçte görünmedi) | Taşıma kapsamı ölçülürken WAPP'a ek olarak görevdeki R3TR SMIM satırlarını `SMIMLOIO` üst-klasör zinciriyle (`screenshots` → `help` → BSP kök klasörü) BSP'ye bağla; yalnız WAPP'a bakan ölçüm "DOĞRULANAMADI" yazılır. İçerik doğrulaması yine canlıdan (`verify_ui_static_assets` + içerik sondası); E071 yalnız taşıma kapsamını söyler |
+| Eski bir uygulamanın yeniden yayınında transport hatası ya da değişiklik başka isteğe düşüyor | `ui5-deploy.yaml` `app.transport` uygulamanın İLK kurulduğu, çoktan **release edilmiş** isteği gösteriyor olabilir | Dalga/çoklu yayın öncesi her uygulamanın yaml transport'unu listele, istek durumunu SAP'den oku (`E070-TRSTATUS`: `D` açık, `R` release edilmiş; salt-okuma sorgu), gerekirse yaml'ı dalganın AÇIK isteğine **kullanıcıdan alınan numarayla** çevir ve commit et — sonra deploy (transport'u model yaratmaz) |
 | Deploy yarıda durduruldu (iptal / zaman aşımı) | SAP tarafında BSP (`R3TR WAPA <BSP>`) + ICF düğümleri yaratılmış ve nesne transport görevine yazılmış olabilir — preload canlıda olmasa bile (ekip ölçümü) | "Deploy olmadı" varsayma: ① nesne katalogu + transport görevi kaydını **salt okuyarak** ölç (`%sap-adt-foundation` okuma araçları) ② BSP adı değişmeyecekse aynı komutla baştan deploy ③ `verify` (+ statik varlık varsa §5). BSP adı değişecekse eski BSP artık nesne olur — silme kararı kullanıcınındır |
 
 ## 5. Statik varlıklar — `scripts/verify_ui_static_assets.py`
@@ -223,6 +255,14 @@ python <TEMPLATE>/skills-sap/sap-ui5-fiori/scripts/verify_ui_static_assets.py <a
   (`sap-client`, `sap-ui-fesr`, `sap.whitelistService`). Ham kıyas kaynakta **12/12 uygulamayı bayat** gösterdi, ayıklanınca
   **0/12**. Script bunu ve CRLF'yi ayıklar; `.properties` için build'in `\uXXXX` dönüşümünü hesaba katar.
   📌 Dokunulmamış bir uygulama da kırmızıysa kusur ölçümdedir, deploy'da değil.
+- **Ekran davranışını değiştiren build'de uygulama içi kılavuz (`webapp/help`) plana GİRER (ekip dersi):** kılavuz KD'nin
+  kopyası olduğu için ekran metni / düğme / kolon / akış değişince bayatlar; kod kapıları ve `deploy_ui` buna kördür (yukarıdaki
+  preload sınırı). Build planında ayrı satır: "KD .md + uygulama içi kılavuz (KD'den üretilir) + `help/screenshots`". Doküman
+  turu donmuş kod ister ⇒ kılavuz, kod kapısından sonra **aynı partinin doküman adımında** üretilir, ertelenmez; doküman
+  kapısı geçince kılavuz için yeniden deploy gerekir (kod deploy'undan sonra bir kez daha) ve ardından
+  `verify_ui_static_assets.py --subdir help` + `help/screenshots` koşulur; HTML için içerik sondası kullan (md5 değil — SAP
+  `<head>`'e meta ekler). Partinin "tamam" ölçütüne "canlı help = KD" eklenir. Atlandığında vaka: üç uygulamanın kılavuzu
+  "hazır" denecek noktada doküman turunda bayat çıktı → ek yazar + kapı + düzeltme turu + yeniden deploy.
 - **Kıyas tabanını build kirletmesin (ekip dersi):** `verify` ve bu script salt okurdur, build koşmaz; `prepare` (varsayılan)
   ve `deploy` ise `npm run build` koşar ve `dist/`'i yeniden yazar. "Canlıya giden dist bayat mıydı" sorusunu ölçeceksen
   ölçümü build'den ÖNCE al ve çalışma ağacını önce commit et; aksi hâlde taban silinir (vakada build koşan bir doğrulama
@@ -269,6 +309,7 @@ python <TEMPLATE>/skills-sap/sap-ui5-fiori/scripts/ui_local_proxy.py <paket>/ui/
   → `d.ZipArchive` (tek istek). Yedek: ADT `GET /sap/bc/adt/filestore/ui5-bsp/objects/<BSP>/content` (Atom, klasörler
   özyinelemeli, `id`'ler URL-kodlu). İkisi ölçüldü: **bayt bayt aynı** (41/41). ICF `/sap/bc/ui5_ui5/sap/<bsp>/…`
   KULLANILMAZ: dizin listelemez ve HTML'e runtime meta enjekte eder (§5).
+  Namespace'li BSP adı yola `quote(safe="")` ile kodlanarak girer (`/NSPC/ORDER` → `Repositories('%2FNSPC%2FORDER')`); Z/Y adı değişmez.
 - **BSP'de derlenmiş dist durur; özgün kaynak `*-dbg.js`'tir** (`X.js.map` `sources` → `X-dbg.js`). Geri kurma:
   `X-dbg.js` → `X.js`, `X-dbg.controller.js` → `X.controller.js`; `Component-preload.js(.map)`, `*.js.map` ve `-dbg`
   karşılığı olan küçültülmüş `.js` atılır; metin dosyaları **LF**'e çevrilir (SAP CRLF saklar; CRLF bırakılırsa
@@ -388,6 +429,7 @@ python <TEMPLATE>/skills-sap/sap-ui5-fiori/scripts/ui_local_proxy.py <paket>/ui/
   önce `--kaydet` çıktısıyla değiştirilir.
 
 ### 7.6 Ölçülmeyenler
+- **UI5 reuse library** (`type: library`): `indir` / `eslik` / `drift` / `anlik-kur` kütüphane kaynak kökü (`src/<ns-yolu>`) için ADAPTE EDİLMEDİ ve ÖLÇÜLMEDİ — kütüphane geri kurma ve eşlik kıyası yok (§3.5).
 - Fiori Elements uygulamaları · TypeScript uygulamalar · `-dbg` üretmeyen/özel build · farklı ui5-tooling sürümüyle
   build edilmiş uygulama (küçültme çıktısı farklıysa eşlik kapısı durdurur) · `s4_public`/`btp_abap` (repo servisi ve
   ADT filestore'un varlığı) · deploy'un canlıdaki fazla dosyayı silme davranışı · FLP katalog/rol/hedef eşlemesi.

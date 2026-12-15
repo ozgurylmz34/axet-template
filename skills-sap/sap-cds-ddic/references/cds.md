@@ -200,8 +200,9 @@ define view zsd001_ddl_order_destination as select from ...
 - `sqlViewName` = `<GÖVDE>_V_<1-5 büyük harf/rakam>`, **toplam ≤ 14 karakter** (`ZSD001_V_ORDDS`). Ön ek hedef paketten
   türer (`ZSD001_CLC` → `ZSD001_V_`); sabit değildir. Paket kökü `<önek><MOD 2-4 harf><3 hane>`; önek Z · Y · projede
   bildirilmiş müşteri namespace'i `/<NS>/` (ör. `/NSPC/SD001_CLC` → `/NSPC/SD001_V_`). ⚠ Namespace'li önek uzundur:
-  `/NSPC/SD001_V_` tek başına 14 karakter ⇒ o pakette classic view **sığmaz** (3 harfli namespace + 2 harfli modülde
-  `/NS/SD001_V_` 12 ⇒ 2 karakter kalır); SAP'nin namespace'li SQL view sınırı ÖLÇÜLMEDİ → view entity tercih et.
+  `/NSPC/SD001_V_` (4 harfli namespace) tek başına 14 karakter ⇒ o pakette classic view **sığmaz**; 3 harfli namespace
+  (`/ABC/SD001_V_`) 13 karakter ⇒ yalnız 1 karakter kalır (`len()` ile ölçüldü; sınır 14); SAP'nin namespace'li SQL view
+  sınırı ÖLÇÜLMEDİ → view entity tercih et.
 - Classic view adı `zsd001_ddl_<ad>`; view entity adı `<önek><MOD><nnn>_<I|C|R|E>_<AD>` (önek Z · Y · bildirilmiş `/<NS>/`) (`%sap-dev` → `naming.md` §4.3) ve
   **view entity'de `@AbapCatalog.sqlViewName` yasak** (view entity SQL view taşımaz).
 - Eski kısaltma stili (`ZSD01SHTYP`, eski namespace ön eki) yasak. Pozitif kural yaz (tek doğru biçim), yasak listesi değil:
@@ -347,6 +348,15 @@ hesapla, dışta tipi sabitle. Released birim çevrim alanları (ör. `I_Product
 
 **Birim/para birimi alanında aggregation.** `max`/`min`/`sum` bir UNIT ya da CUKY alanına → `Function MAX: Type UNIT of
 Parameter 1 not supported`. Bu alanlar referanstır → aggregate etme, `group by`'a koy.
+
+**Birim (UNIT) alanı `cast` ile metne çevrilmez.** UNIT tipli alanı `cast( … as abap.char( 3 ) )` ile char'a çevirmek aktivasyon
+hatası verdi. Birim metni yedeği `substring` ile üretilir: `coalesce( u.UnitOfMeasure_E, substring( p.BaseUnit, 1, 3 ) )`.
+
+**OData V2'ye açılan view'ın parametresi veri elemanı tiplidir.** Yayına giren tüketim view'ında `p_x : char1` (veri elemanı);
+`p_x : abap.char( 1 )` ile view aktif olur ama servis yayını `TYPE_NOT_FOUND` verir. Yayına girmeyen alt katman view'larında
+`abap.char( 1 )` sorun çıkarmadı (`%sap-rap` → `service-publish.md` §3).
+İki tuzak da aktivasyon/yayın anında çıkar, yazarken görünmez. Ölçüm: ekip deneyimi, tek geliştirme, S/4HANA 2025; V4 yayını ve
+başka gömülü tipler ölçülmedi.
 
 ---
 

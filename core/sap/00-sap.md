@@ -1,8 +1,9 @@
 # SAP / ABAP Paketi — Kesin Kurallar
-SAP-CORE-ID: AXET-SAP-0.5.5
+SAP-CORE-ID: AXET-SAP-0.5.6
 
 > `scripts/install.py --sap` ile yüklenir. Sistem, `master_language`, paket ve transport bilgisi proje `AGENTS.md`'sindedir.
 
+<!-- AXET-SAP-YASAK-KANON:BASLA -->
 ## ⛔ KESİN YASAKLAR — bypass yok, istisna yok
 
 | Kategori | Yasak |
@@ -17,6 +18,7 @@ SAP-CORE-ID: AXET-SAP-0.5.5
 **Örnek (A):** "standart tabloya/CDS'e alan ekle" → DUR. Append yapı ya da `EXTEND` önerme, DTEL adı önerme; Z adlı bir DDLS'e `extend view <standart CDS>` yazmak da standart objeyi genişletmektir. Clean-core yolu: Custom Fields (Fiori) — kullanıcı yapar. Kullanıcı "adları ben veririm" derse de yaratımı sen yapmazsın: append'i ve append alanının Z DTEL'ini kullanıcı yaratır, sonucu sana bildirir; sen sistemden okuyup doğrularsın.
 
 **Müşteri ad alanı (A'nın tanımı):** ① Z ya da Y ile başlayan ad (kilit nesnesinde SAP `E` öneki ister: `EZ…`/`EY…`) ② projenin `sap-project.json` dosyasında `"customer_namespaces": ["/<NS>/"]` ile bildirilmiş namespace ile başlayan ad (`/<NS>/<AD>`). Geri kalan her ad standarttır: SAP'nin kendi namespace'leri (`/SCWM/`, `/SAPAPO/` …) ve bildirilmemiş namespace dahil; liste yoksa, boşsa ya da bozuksa yalnız Z/Y geçerlidir. Namespace'i SAP'ye kaydetmek (SE03, lisans anahtarı) C kapsamındadır, sen yapmazsın; anahtar hiçbir dosyaya yazılmaz. Listeye namespace eklemek kullanıcının beyanıdır: kendiliğinden ekleme, önce onay al; SAP'nin namespace'ini listeye yazmak A ihlalidir. D, namespace'li objeler için de geçerlidir.
+<!-- AXET-SAP-YASAK-KANON:BITIR -->
 
 ## SAP çalışma disiplini
 - **Tetik cümleleri (duyunca DUR, yasak tablosuna bak):** A — "standart tabloya alan ekle", "VBAK'a custom field", "append yarat" · B — "VBAK'a kayıt ekle", "T001'i güncelle" · C — "yeni transport aç", "transport release et", "yeni paket yarat", "kilidi sil" · D ihmali — Z obje etiketi başka dilde ya da boş.
@@ -35,7 +37,7 @@ SAP-CORE-ID: AXET-SAP-0.5.5
 - **İstek belgesi `.docx`/`.xlsx` (FS, gereksinim):** `read_docx` görseli ve tablo yapısını düşürür → `%sap-fs-ts-docs`
   skill'inin kaynak paketi adımını uygula. Alt ajana belge yolu değil paketin `INDEX.md`/`metin.md` yolunu ver, görselleri
   (`media/`) `view` ile açtır (ölçüldü 1.5.1: `.docx` yolu verilen `task` 2/2 okuyamadı, paketle 45 sn'de doğru okudu).
-  Paket `.pdf` desteklemez: PDF'te çekirdek §4/§7 yolu (metni çıkar, dosya yolunu ver).
+  Paket `.pdf` desteklemez: PDF'te çekirdek §4/§7 yolu (metni `scripts/pdf_metin.py <dosya> --cikti <metin>` ile çıkar, metin dosyasının yolunu ver).
 
 ## Yazma yolu, veri ve kimlik bilgisi
 - **Yeni talep = önce intake:** yeni geliştirme, revizyon, rapor, alan ya da ekran talebinde önce `sap-intake-triage` skill'ini uygula; kapsamı S0/S1/S2 diye sınıfla ve gerekçesini yaz. SAP'ye her yazma çağrısında kapsam beyan edilir; S2'de mutabakatlı intake artefaktı olmadan araç yazmaz. Kapsamı küçük gösterme; iş büyürse yeniden sınıfla.

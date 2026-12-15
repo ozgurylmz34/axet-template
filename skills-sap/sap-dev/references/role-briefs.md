@@ -301,7 +301,7 @@ gönderemez ve konuşmayı görmez → koordinasyon **devredilemez**; ayrı bir 
 
 1. **Devretmeli mi?** İş okuma-ağır ya da bağımsız inceleme mi? Değilse kendin yap. Tek dosya/sembol biliniyorsa devretme.
 2. **Kararları önce topla:** işin kullanıcı kararlarını (ad, TITLE, DTEL, tablo tasarımı, transport, kapsam) devirden
-   ÖNCE tek seferde sor; alt ajana tam kararlı brifing ver. Karar ancak araştırmadan çıkacaksa: önce salt okuma
+   ÖNCE, işe başlamadan sor (çekirdek §3: bağımsızlar bir arada, bağımlılar sırayla); alt ajana tam kararlı brifing ver. Karar ancak araştırmadan çıkacaksa: önce salt okuma
    araştırması (a), sonra kararları topla, sonra geliştirme devri (b/c).
 3. **Çok adımlı zincir** (DDIC → CDS → BDEF → servis; toplu işlem): planı `todos`'a yaz; hangi devrin hangi adımı kapsadığı belli olsun.
 4. **Ortak objeleri sırala:** paylaşılan DDIC/CDS/tablo/API tek bir devirde hazırlatılır; iki alt ajana aynı objeyi paralel değiştirtme.

@@ -27,8 +27,9 @@ Müşteri namespace'i (2026-11-17, kesin yasak A'nın müşteri ad alanı tanım
 `sap-project.json` → `"customer_namespaces": ["/<NS>/"]` ile bildirilmiş namespace ile başlayabilir; kurumsal biçim
 üçünde AYNI gövdedir (`ZSD001_CLC` · `YSD001_CLC` · `/NSPC/SD001_CLC`). Karar SAP paketindeki ad politikası
 modülündedir (`skills-sap/sap-adt-foundation/.../utils/ad_politikasi.py`), burada yeniden yazılmaz. Modül yoksa (SAP
-paketi kurulu değil) ya da yüklenemezse yalnız Z/Y kabul edilir (fail-closed); bildirim bozuksa ya da bağlantı
-dosyası proje kökünde yoksa da namespace kabulü kapalıdır. Klasör adı abapGit biçimidir: `/NSPC/SD001_CLC` →
+paketi kurulu değil) ya da yüklenemezse yalnız Z/Y kabul edilir (fail-closed); bildirim bozuksa da namespace kabulü
+kapalıdır. Z257: bağlantı dosyası (`.conn_adt`) şart değildir, bağlantısız projede de bildirim yeterlidir. Klasör
+adı abapGit biçimidir: `/NSPC/SD001_CLC` →
 `#nspc#sd001_clc` (`/` yol parçası olamaz: sürücü köküne klasör açardı). Namespace'li pakette sınıf öneki
 `/NSPC/CL_SD001_*`; kilit nesnesi satırı DOĞRULANMADI etiketiyle yazılır.
 """

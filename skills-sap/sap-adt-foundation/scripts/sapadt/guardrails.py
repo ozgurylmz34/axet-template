@@ -54,7 +54,8 @@ def require_customer_namespace(name: str, *, what: str = "object", object_type: 
 
     Müşteri ad alanı zorunlu: Z/Y önek (lock objeleri için E+Z/Y) ya da projede `customer_namespaces` ile
     bildirilmiş namespace (`/<NS>/…`; ADR 0005 A-EK). `root`: namespace listesinin okunacağı proje kökü
-    (bağlantı dosyasının dizininden farklıysa namespace kabulü kapalıdır — fail-closed).
+    (istemcinin proje kökünden — bağlantı dosyasının arandığı dizin — farklıysa namespace kabulü kapalıdır,
+    fail-closed; Z257: dosyanın kendisi gerekmez).
     """
     if not name:
         raise GuardrailViolation(

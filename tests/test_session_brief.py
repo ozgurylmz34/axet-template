@@ -327,3 +327,264 @@ class YayinlarRefTest(GeciciTest):
         rc, ham = sb._git(klon, "show", sb.YAYINLAR_REF, timeout=8)
         self.assertEqual(rc, 0, ham)
         self.assertIn('"dal"', ham)
+
+
+class OncekiGunSonuTest(GeciciTest):
+    """ÖNCEKİ GÜN SONU bölümü (v0.5.25): `%basla` raporunun ilk maddesi. Remote yoksa ana dala birleşmemiş dal
+    (`--no-merged`, yerel birleştirme `--no-ff`), remote varsa push'suz dal/commit + uzak dalı silinmiş dal; push'lu
+    dalın main'e girdiği ÖLÇÜLMEZ (squash). İş listesi son commit günü ↔ son commit günü.
+    KAPSAM — bakılmayan: modelin bölümü raporun ilk maddesi yaptığı (canlı ölçülmedi)."""
+
+    def bolum(self, d):
+        import os
+        from unittest import mock
+        import session_brief as sb
+        with mock.patch.dict(os.environ, self.env, clear=True):   # _git os.environ'u kullanır: test git kimliği
+            return sb.onceki_gun_sonu(d)
+
+    def repo(self, ad="repo"):
+        d = self.tmp / ad
+        d.mkdir()
+        self.git(d, "init", "-q", "-b", "main")
+        self.yaz(d / "a.txt", "1")
+        self.git(d, "add", "a.txt")
+        self.git(d, "commit", "-q", "-m", "ilk")
+        return d
+
+    def commit(self, d, ad, tarih=None):
+        self.yaz(d / ad, ad)
+        self.git(d, "add", ad)
+        eski = dict(self.env)
+        if tarih:
+            self.env.update({"GIT_COMMITTER_DATE": tarih, "GIT_AUTHOR_DATE": tarih})
+        try:
+            self.git(d, "commit", "-q", "-m", ad)
+        finally:
+            self.env = eski
+
+    def test_git_degil(self):
+        d = self.tmp / "bos"
+        d.mkdir()
+        self.assertEqual(self.bolum(d), ["git reposu değil — ÖLÇÜLEMEDİ"])
+
+    def test_remote_yok_birlesmemis_dal_ve_kontrol_grubu(self):
+        d = self.repo()
+        self.git(d, "switch", "-q", "-c", "wip/2026-12-14-is")
+        self.commit(d, "b.txt")
+        out = self.bolum(d)
+        self.assertTrue(any(s.startswith("⚠ main'e birleşmemiş 1 dal") and "wip/2026-12-14-is" in s for s in out), out)
+        # kontrol grubu: --no-ff birleştirme sonrası uyarı kalkar
+        self.git(d, "switch", "-q", "main")
+        self.git(d, "merge", "-q", "--no-ff", "-m", "birlestir", "wip/2026-12-14-is")
+        out = self.bolum(d)
+        self.assertIn("main'e birleşmemiş dal yok (remote yok)", out)
+        self.assertFalse(any(s.startswith("⚠") for s in out), out)
+
+    def test_remote_var_pushsuz_silinmis_pushlu(self):
+        uzak = self.tmp / "uzak.git"
+        self.git(self.tmp, "init", "-q", "--bare", "-b", "main", str(uzak))
+        d = self.repo()
+        self.git(d, "remote", "add", "origin", str(uzak))
+        self.git(d, "push", "-q", "-u", "origin", "main")
+        self.assertEqual(self.bolum(d), ["push'suz iş yok · main dışı dal yok"])   # kontrol grubu: temiz
+        self.git(d, "switch", "-q", "-c", "pushlu")
+        self.commit(d, "p.txt")
+        self.git(d, "push", "-q", "-u", "origin", "pushlu")
+        self.git(d, "switch", "-q", "-c", "silinen")
+        self.git(d, "push", "-q", "-u", "origin", "silinen")
+        self.git(d, "push", "-q", "origin", "--delete", "silinen")
+        self.git(d, "fetch", "-q", "--prune")
+        self.git(d, "switch", "-q", "-c", "yerel", "main")
+        self.commit(d, "y.txt")
+        self.git(d, "switch", "-q", "main")
+        self.commit(d, "m.txt")
+        out = self.bolum(d)
+        pushsuz = next((s for s in out if s.startswith("⚠ push'suz iş 2 dalda")), "")
+        self.assertIn("main (1 commit push'suz)", pushsuz, out)
+        self.assertIn("yerel (uzakta yok)", pushsuz, out)
+        self.assertTrue(any(s.startswith("uzak dalı silinmiş 1 yerel dal") and "silinen" in s for s in out), out)
+        pushlu = next((s for s in out if s.startswith("main dışı push'lu 1 dal:")), "")
+        self.assertIn("pushlu", pushlu)
+        self.assertIn("main'e girdiği ÖLÇÜLMEDİ", pushlu)
+        self.assertNotIn("silinen", pushlu)
+
+    def test_is_listesi_son_commit_gununden_eski(self):
+        d = self.proje()
+        self.git(d, "add", "-A")
+        self.env.update({"GIT_COMMITTER_DATE": "2026-12-10T10:00:00", "GIT_AUTHOR_DATE": "2026-12-10T10:00:00"})
+        self.git(d, "commit", "-q", "--no-verify", "-m", "kurulum")
+        for k in ("GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE"):
+            self.env.pop(k)
+        self.assertFalse(any("iş listesi" in s for s in self.bolum(d)), self.bolum(d))   # kontrol grubu: aynı gün
+        self.commit(d, "kod.txt", tarih="2026-12-12T10:00:00")
+        out = self.bolum(d)
+        # F5 (inceleme 2026-12-15): gün sonu iş listesine dokunmayabilir ⇒ BİLGİ satırı, ⚠ değil (her sabah yanlış alarm olmasın)
+        self.assertTrue(any(s.startswith("bilgi: iş listesi en son 2026-12-10 commit'lendi, son commit 2026-12-12")
+                            for s in out), out)
+        self.assertFalse(any(s.startswith("⚠") for s in out), out)
+
+    def test_brief_bolumu_proje_icin_var_template_icin_yok(self):
+        r = self.calistir("session_brief.py", "--no-fetch", "--project-dir", str(self.proje()))
+        self.assertEqual(r.returncode, 0, self.cikti(r))
+        self.assertIn("ÖNCEKİ GÜN SONU:", r.stdout)
+        self.assertLess(r.stdout.index("ÖNCEKİ GÜN SONU:"), r.stdout.index("TEMPLATE:"))
+        r = self.calistir("session_brief.py", "--no-fetch", "--project-dir", str(AXET_HOME))
+        self.assertNotIn("ÖNCEKİ GÜN SONU:", r.stdout)
+
+    # --- inceleme düzeltmeleri F3/F4/F6/F7 (2026-12-15) ---
+    def uzakli_repo(self, ad="repo"):
+        uzak = self.tmp / f"{ad}-uzak.git"
+        self.git(self.tmp, "init", "-q", "--bare", "-b", "main", str(uzak))
+        d = self.repo(ad)
+        self.git(d, "remote", "add", "origin", str(uzak))
+        self.git(d, "push", "-q", "-u", "origin", "main")
+        return d
+
+    def test_F3_ayrik_head_temiz_denmez(self):
+        d = self.uzakli_repo()
+        self.assertEqual(self.bolum(d), ["push'suz iş yok · main dışı dal yok"])   # kontrol grubu: dala bağlı HEAD
+        self.git(d, "checkout", "-q", "--detach")
+        self.commit(d, "x.txt")
+        out = self.bolum(d)
+        self.assertTrue(any(s.startswith("⚠ ayrık HEAD — push'suz commit ölçülemedi") for s in out), out)
+        self.assertNotIn("push'suz iş yok · main dışı dal yok", out)
+        # remote yok kolunda da aynı: temiz cümlesi basılmaz
+        y = self.repo("yerel")
+        self.git(y, "checkout", "-q", "--detach")
+        self.commit(y, "z.txt")
+        out = self.bolum(y)
+        self.assertTrue(any(s.startswith("⚠ ayrık HEAD") for s in out), out)
+        self.assertNotIn("main'e birleşmemiş dal yok (remote yok)", out)
+        self.assertFalse(any("detached" in s for s in out), out)      # "(HEAD detached …)" dal diye sayılmaz
+
+    def test_F4_upstreamsiz_push_uzakta_yok_denmez(self):
+        d = self.uzakli_repo()
+        self.git(d, "switch", "-q", "-c", "wip/x")
+        self.commit(d, "w.txt")
+        self.git(d, "push", "-q", "origin", "wip/x")                  # -u YOK: uzak dal var, upstream tanımsız
+        self.git(d, "switch", "-q", "-c", "hic-pushlanmadi", "main")  # kontrol grubu: gerçekten uzakta yok
+        self.commit(d, "h.txt")
+        out = self.bolum(d)
+        metin = "\n".join(out)
+        self.assertNotIn("wip/x (uzakta yok)", metin)
+        self.assertIn("hic-pushlanmadi (uzakta yok)", metin)
+        self.assertTrue(any(s.startswith("main dışı push'lu 1 dal:") and "wip/x (upstream tanımsız)" in s
+                            for s in out), out)
+        self.git(d, "switch", "-q", "wip/x")
+        self.commit(d, "w2.txt")                                     # uzak izleme dalından 1 ileri
+        metin = "\n".join(self.bolum(d))
+        self.assertIn("wip/x (1 commit push'suz; upstream tanımsız, origin/wip/x'e göre)", metin)
+
+    def test_F6_uzun_listeler_sayi_ve_kesme_isaretiyle(self):
+        import session_brief as sb
+        d = self.uzakli_repo()
+        n = sb.AZAMI_MADDE + 2
+        for i in range(n):
+            self.git(d, "branch", f"p{i:02d}", "main")
+            self.git(d, "push", "-q", "-u", "origin", f"p{i:02d}")
+            self.git(d, "branch", f"s{i:02d}", "main")
+            self.git(d, "push", "-q", "-u", "origin", f"s{i:02d}")
+            self.git(d, "push", "-q", "origin", "--delete", f"s{i:02d}")
+        self.git(d, "fetch", "-q", "--prune")
+        out = self.bolum(d)
+        pushlu = next((s for s in out if s.startswith(f"main dışı push'lu {n} dal:")), "")
+        silinmis = next((s for s in out if s.startswith(f"uzak dalı silinmiş {n} yerel dal")), "")
+        for satir, on in ((pushlu, "p"), (silinmis, "s")):
+            self.assertTrue(satir, out)
+            self.assertIn(" …", satir)
+            self.assertIn(f"{on}{sb.AZAMI_MADDE - 1:02d}", satir)
+            self.assertNotIn(f"{on}{sb.AZAMI_MADDE:02d}", satir)      # sınırdan sonrası basılmaz, kesme görünür
+
+    def test_F7_git_log_basarisizsa_olculemedi(self):
+        import os
+        from unittest import mock
+        import session_brief as sb
+        d = self.proje()
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-q", "--no-verify", "-m", "kurulum")
+        gercek = sb._git
+
+        def bozuk(cwd, *args, **kw):
+            return (128, "") if args[:1] == ("log",) else gercek(cwd, *args, **kw)
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(sb, "_git", side_effect=bozuk):
+            out = sb.onceki_gun_sonu(d)
+        self.assertTrue(any(s.startswith("iş listesi commit günü ÖLÇÜLEMEDİ (git log rc=128)") for s in out), out)
+        self.assertFalse(any("hiç commit'lenmemiş" in s for s in out), out)
+        self.assertFalse(any("iş listesi" in s for s in self.bolum(d)), self.bolum(d))   # kontrol grubu: git sağlam
+
+    def test_F7_yalniz_ilk_git_log_bozuksa_olculemedi(self):
+        # M5: dosyaya özgü `git log -- <iş listesi>` sağlamken yalnız son commit günü okunamazsa da ÖLÇÜLEMEDİ yazılır
+        import os
+        from unittest import mock
+        import session_brief as sb
+        d = self.proje()
+        self.git(d, "add", "-A")
+        self.git(d, "commit", "-q", "--no-verify", "-m", "kurulum")
+        gercek = sb._git
+
+        def bozuk(cwd, *args, **kw):
+            if args[:1] == ("log",) and "--" not in args:
+                return (128, "")
+            return gercek(cwd, *args, **kw)
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(sb, "_git", side_effect=bozuk):
+            out = sb.onceki_gun_sonu(d)
+        self.assertTrue(any(s.startswith("iş listesi commit günü ÖLÇÜLEMEDİ (git log rc=128)") for s in out), out)
+
+    def test_F4_upstreamsiz_dalda_fark_olculemezse_olculemedi(self):
+        # M7: upstream tanımsız dalda uzak izleme dalıyla fark (`rev-list --count`) okunamazsa ÖLÇÜLEMEDİ yazılır;
+        # boş sayıyla "wip/x ( commit push'suz …" gibi bozuk satır çıkmaz
+        import os
+        from unittest import mock
+        import session_brief as sb
+        d = self.uzakli_repo()
+        self.git(d, "switch", "-q", "-c", "wip/x")
+        self.commit(d, "w.txt")
+        self.git(d, "push", "-q", "origin", "wip/x")
+        gercek = sb._git
+
+        def bozuk(cwd, *args, **kw):
+            return (128, "") if args[:2] == ("rev-list", "--count") else gercek(cwd, *args, **kw)
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(sb, "_git", side_effect=bozuk):
+            out = sb.onceki_gun_sonu(d)
+        metin = "\n".join(out)
+        self.assertIn("wip/x (upstream tanımsız; origin/wip/x ile fark ÖLÇÜLEMEDİ)", metin)
+        self.assertNotIn("( commit", metin)
+        self.assertNotIn("push'suz iş yok", metin)
+
+
+class IsListesiKovaTest(GeciciTest):
+    """C2 (Z259, 2026-12-15): aktif kalemin `durum: bekliyor (<kim>)` kova etiketi özetin başlık satırında sayılır;
+    etiket yoksa `İŞ LİSTESİ` çıktısı eskisiyle aynıdır."""
+
+    def bolum(self, aktif: list[str]):
+        import session_brief as sb
+        d = self.proje()
+        f = d / sb.IS_LISTESI
+        t = f.read_text(encoding="utf-8")
+        t = t.replace("## Aktif işler\n", "## Aktif işler\n" + "".join(s + "\n" for s in aktif), 1)
+        self.yaz(f, t)
+        return sb.is_listesi(d)
+
+    def test_etiketsiz_cikti_eskisiyle_ayni(self):
+        out = self.bolum(["- rapor X — durum: kodlanıyor · sonraki adım: test", "- iş Y — durum: bekliyor onay"])
+        self.assertEqual(out[0], "Aktif işler: 2")                       # parantezsiz "bekliyor" etiket değildir
+        self.assertEqual(out[3], "Ertelenmiş tetikler: 0")
+
+    def test_bekliyor_etiketi_kim_ile_sayilir(self):
+        out = self.bolum(["- rapor X — durum: kodlanıyor",
+                          "- iş Y — durum: bekliyor (kullanıcı: test sonucu) · sonraki adım: düzelt",
+                          "- iş Z — Durum: Bekliyor (müşteri)",
+                          "- iş W — durum: bekliyor (kullanıcı: onay)"])
+        self.assertEqual(out[0], "Aktif işler: 4 (`bekliyor` etiketli 3: kullanıcı, müşteri · etiketsiz 1)")
+        self.assertIn("  - iş Y — durum: bekliyor (kullanıcı: test sonucu) · sonraki adım: düzelt", out)
+
+    def test_ic_ice_parantezli_kim_etiket_sayilmaz(self):
+        # F3: `[^():]` sınırı — yarım "müşteri (Ali" adı üretilmez; kalem etiketsiz sayılır
+        out = self.bolum(["- iş Y — durum: bekliyor (müşteri (Ali): onay)", "- iş Z — durum: bekliyor (kullanıcı)"])
+        self.assertEqual(out[0], "Aktif işler: 2 (`bekliyor` etiketli 1: kullanıcı · etiketsiz 1)")
+
+    def test_sablonun_ornek_etiketi_sayilmaz(self):
+        import session_brief as sb
+        d = self.proje()
+        self.assertIn("bekliyor (", (d / sb.IS_LISTESI).read_text(encoding="utf-8"))   # şablon örneği yorumda
+        self.assertEqual(sb.is_listesi(d)[0], "Aktif işler: 0")

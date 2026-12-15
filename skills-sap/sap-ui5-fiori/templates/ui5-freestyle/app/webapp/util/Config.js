@@ -10,18 +10,18 @@ sap.ui.define([], function () {
     // Ana liste entity set'i (manifest "mainService" içinde).
     ENTITY: "/ZSD001_C_LIST",
 
-    // Rapor kimliği: TablePersonalizer'ın localStorage anahtarı + varyant servisindeki ReportId.
+    // Anahtar sırası ($orderby): ToplamYoneticisi tam yüklemesi sayfalıdır, sıra olmadan sayfa kayar.
+    ORDER_BY: "SalesOrder",
+
+    // Rapor kimliği: ortak kütüphane TablePersonalizer'ının localStorage anahtar öneki + varyant servisindeki ReportId.
     // Varyant tablosunda alan CHAR40 (`backend-referans/`), uygulama başına TEKİL olmalı.
+    // Varyant servisi burada YAZILMAZ: kütüphanenin util/Config VARYANT_SERVISI varsayılanıdır (projede tek servis).
     PERSO_KEY: "ZSD001_LIST",
 
-    // DB varyant servisi (backend-referans/README.md). Servis yoksa / okunamazsa TablePersonalizer
-    // localStorage'a düşer ve bunu Log.warning ile yazar (sessiz düşme yok). Servis HİÇ kurulmayacaksa
-    // VARIANT: null yap — o zaman da açılışta bir kez Log.warning yazılır.
-    VARIANT: {
-      serviceUrl: "/sap/opu/odata/sap/ZSD000_UI_VARIANT_O2/",
-      entitySet: "/ZSD000_C_UI_VARIANT",
-      nameMaxLen: 14                     // VariantName = CHAR14 (backend-referans tablo tanımı)
-    },
+    // Seçim ekranı varyantının ReportId'si (references/ortak-kutuphane.md §0 madde 6): aynı varyant servisi, düzen varyantından AYRI kayıt kümesi.
+    // PERSO_KEY'den harf duyarsız karşılaştırmada FARKLI olmak ZORUNDA (sunucu büyük harf saklar; aynıysa iki varyant türü tek listede karışır) ve BÜYÜK harf yazılır (servis
+    // $metadata'sında ReportId `sap:display-format="UpperCase"`). Öneri: <PERSO_KEY öneki>SEL, ≤ 40 karakter.
+    SECIM_KIMLIGI: "ZSD001LISTSEL",
 
     // Seçim ekranı alanları (SELECT-OPTIONS pariteli; references/list-grid-alv.md §6). Anahtar = Filter.view'daki MultiInput id'si.
     //   prop  : ana entity'deki $filter alanı · set/key/text: VH değer kümesi (set yoksa yalnız "Koşulları tanımla")

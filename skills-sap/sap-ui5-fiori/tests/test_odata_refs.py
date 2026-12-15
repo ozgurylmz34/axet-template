@@ -55,8 +55,9 @@ class TestOdataRefs(unittest.TestCase):
 
 class TestNamespaceServis(unittest.TestCase):
     """`/<NS>/<AD>` servis kökü `/sap/opu/odata/<ns>/<AD>` (sap/ DEĞİL). Ana servis manifest'ten yalnız müşteri
-    namespace'iyse seçilir (sap-project.json `customer_namespaces` + .conn_adt); sap/ yolu öncelikli. Negatif
-    vakalarda manifest'te HİÇ sap/ yolu yoktur — sap/ yolu varsa (ikincil servis de olsa) o seçilir (önceki davranış)."""
+    namespace'iyse seçilir (sap-project.json `customer_namespaces`; Z257: .conn_adt gerekmez); sap/ yolu öncelikli.
+    Negatif vakalarda manifest'te HİÇ sap/ yolu yoktur — sap/ yolu varsa (ikincil servis de olsa) o seçilir (önceki
+    davranış)."""
 
     def _app(self, ana_uri, vh_uri):
         kok = Path(tempfile.mkdtemp(prefix="odatans_"))
@@ -71,9 +72,11 @@ class TestNamespaceServis(unittest.TestCase):
         return kok, app, proje
 
     def _kos(self, ad, beklenen_rc, ana_uri, vh_uri, ek=(), conn=True, proje_ver=True, icermeli=(),
-             icermemeli=()):
+             icermemeli=(), bildirim=True):
         kok, app, proje = self._app(ana_uri, vh_uri)
         try:
+            if not bildirim:
+                (proje / "sap-project.json").write_text(json.dumps({}), encoding="utf-8")
             if conn:
                 (proje / ".conn_adt").write_text("", encoding="utf-8")
             args = ["--app", app, "--metadata", MD, *ek] + (["--project-dir", proje] if proje_ver else [])
@@ -103,10 +106,18 @@ class TestNamespaceServis(unittest.TestCase):
                   "/sap/opu/odata/iwfnd/ZXX001_UI_ORDER_O2/", "/sap/opu/odata/iwfnd/ZCA000_VH_O2/",
                   icermeli=("servis adı çözülemedi",))
 
-    def test_baglanti_dosyasi_yoksa_secilmez(self):
-        self._kos("odata: .conn_adt yok → /NSPC/ ana servis seçilmez (fail-closed)", 2,
+    def test_baglanti_dosyasi_yoksa_bildirim_yeterli(self):
+        """Z257 (kullanıcı kararı 2026-12-15 "bildirim yeterli"): `.conn_adt` yokken bildirilmiş /NSPC/ ana servis
+        seçilir (bağlantılı vaka `test_bildirilmis_namespace_ana_ve_ikincil` ile AYNI hüküm)."""
+        self._kos("odata: .conn_adt yok → bildirilmiş /NSPC/ ana servis seçilir (Z257)", 0,
                   "/sap/opu/odata/nspc/ZXX001_UI_ORDER_O2/", "/sap/opu/odata/nspc/ZCA000_VH_O2/", conn=False,
-                  icermeli=("servis adı çözülemedi",))
+                  ek=("--metadata-for", f"/NSPC/ZCA000_VH_O2={MD_VH}"),
+                  icermeli=("[OK] ReleaseOrder", "(servis /NSPC/ZCA000_VH_O2)", "TEMİZ ("))
+
+    def test_baglanti_dosyasi_yok_bildirimsiz_secilmez(self):
+        self._kos("odata: .conn_adt yok + bildirim yok → /NSPC/ ana servis seçilmez", 2,
+                  "/sap/opu/odata/nspc/ZXX001_UI_ORDER_O2/", "/sap/opu/odata/nspc/ZCA000_VH_O2/", conn=False,
+                  bildirim=False, icermeli=("servis adı çözülemedi",))
 
 
 if __name__ == "__main__":

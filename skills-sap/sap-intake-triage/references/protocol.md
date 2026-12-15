@@ -96,7 +96,7 @@ blast-radius / risk. Kanıtsız ilerleme yok.
 ## 6. Kapsamla orantılı soru + aksiyon
 - **S0:** soru yok. Makul varsayılanla yap; tek satır "şöyle anladım, yapıyorum". SAP yazmasında `--scope S0 --reason "…"`.
 - **S1:** yalnız kritik/belirsiz noktayı sor; makul varsayılan varsa varsay ve bildir. Soruyu adım 4 araştırmasıyla **bilgilenmiş**
-  sor (`ask_user`: tek seferde, seçenekli, önerini belirterek). SAP yazmasında `--scope S1 --reason "…"`.
+  sor (`ask_user`: işe başlamadan, seçenekli, önerini belirterek; bağımsızlar bir arada, bağımlılar sırayla — çekirdek §3). SAP yazmasında `--scope S1 --reason "…"`.
   `ask_user` biçimi (ölçüldü, aXet araç hataları): `options` bir JSON **dizisi**dir (`[{"label":"…","description":"…"}, …]`),
   metin/XML değil; **en az 2** seçenek; her seçenekte `label` dolu. Serbest metin gereken soruda (ör. transport numarası)
   ikinci seçenek olarak "Başka değer yazacağım" ver. Tek cevaplı soruda (onay, tek değer) ikinci seçenek `İptal`'dir;
@@ -136,6 +136,16 @@ blast-radius / risk. Kanıtsız ilerleme yok.
 - İstenmeyen durum: "Miktar kapasiteyi aşarsa sistem uyarı vermeli."
 - Durum güdümlü: "Belge bloklu iken sistem teslimat oluşturulmasına izin vermemeli."
 - Her zaman geçerli: "Rapor her satırda para birimini göstermeli."
+
+### 6.1 Revizyon ve geçişte atıl bırakma (kapanıştan önce)
+Bir revizyon, geçiş ya da dalga kapanırken (iş "bitti" denmeden önce) **atıl taraması** yapılır — yalnız bu değişikliğin
+bıraktıkları değil, tarama sırasında görülen önceki değişikliklerin artıkları da kapsamdadır (kullanıcı kuralı):
+- **FE:** kullanılmayan util, fragment, i18n anahtarı, CSS, mock/localService verisi, manifest route/model.
+- **BE:** `adt_where_used` ile tüketicisi kalmamış Z nesnesi, servis bağı olmayan SRVD/SRVB, varyant `ReportId` artığı.
+- **Uygulama:** tile/menü bağı kalmamış uygulama.
+"Kullanılmıyor" hükmü kanıtla verilir (dinamik referans da aranır: dize ile kurulan ad, `CREATE OBJECT (lv_name)`, yapılandırma
+tablosu); emin değilsen **ŞÜPHELİ** yaz. Silme listesi kullanıcıya sunulur — SAP nesnesi onaysız silinmez (silme yazma
+kapısından geçer).
 
 ## 7. Çıkışta öğrenileni kaydet
 Yeni ders/desen → `%remember` (projeye özel → `.axet-code/memory/`; her projede geçerli → ekip hafızasına öneri, commit/PR ile).

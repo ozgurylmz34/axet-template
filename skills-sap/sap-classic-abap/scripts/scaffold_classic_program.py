@@ -8,9 +8,18 @@ Kaynak ekip araç setindeki aynı adlı script'in aXet'e uyarlanmış kopyası. 
   • TITLE zorunludur (naming §6); include açıklaması "TITLE - <sonek>".
   • ALV için ortak sınıf önerisi kaldırıldı (template-first; references/alv-report.md §1).
   • Sonda CLI yazma sırası METİN olarak yazdırılır; script hiçbir SAP çağrısı yapmaz, CLI'yi çalıştırmaz.
+  • Müşteri ad alanı kararı foundation `ad_politikasi`'ndan (Z226): Z/Y ya da projede `sap-project.json` →
+    `customer_namespaces` ile bildirilmiş `/<NS>/` (proje = env `AXET_SAP_PROJECT_DIR` ya da çalışma dizini; Z257:
+    `.conn_adt` gerekmez, bağlantısız projede de bildirim yeterli). `--project-dir` seçeneği YOK: bildirim komutun
+    koştuğu projeden okunur ⇒ başka projenin dizininden koşma (`--out` yalnız çıktı yeridir). Namespace'li programda
+    gövde namespace'i taşır:
+    `/NSPC/SD001_P_X` → include `/NSPC/SD001_I_X_T01`; yerel dosya adı abapGit biçimidir
+    (`#nspc#sd001_p_x.prog.abap`; `/` yol parçası olamaz).
+    ⚠ SINIR: uzunluk sınırları (26 / 30) namespace DAHİL sayılır; SAP'nin namespace'li program adı sınırı ÖLÇÜLMEDİ.
 
 Kullanım:
   python scaffold_classic_program.py ZSD001_P_ORDER_LIST --title "Sipariş Listesi" --out <paket>/programs [--dialog] [--selscreen]
+  MSYS_NO_PATHCONV=1 python scaffold_classic_program.py /NSPC/SD001_P_ORDER_LIST …   (Git Bash'te namespace'li ad)
 Çıkış kodu: 0 başarı · 2 geçersiz ad/uzunluk · 3 dosya zaten var (--force yoksa)
 """
 from __future__ import annotations
@@ -26,6 +35,9 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 AD_DESENI = re.compile(r"^(?P<govde>[ZY][A-Z0-9]+)_(?P<tip>[PR])_(?P<ad>[A-Z0-9_]+)$")
+# Önekten (Z · Y · bildirilmiş /<NS>/) SONRAKİ gövdeye uygulanır; Z/Y adında birleşik hüküm AD_DESENI ile aynıdır.
+GOVDE_DESENI = re.compile(r"^(?P<govde>[A-Z0-9]+)_(?P<tip>[PR])_(?P<ad>[A-Z0-9_]+)$")
+FOUNDATION_SCRIPTS = Path(__file__).resolve().parents[2] / "sap-adt-foundation" / "scripts"
 PROGRAM_MAX = 26   # naming §4.1: 26 + "_T01" = 30
 OBJE_MAX = 30
 ACIKLAMA_UYARI = 60  # adt_post_shell ölçülen sınıf açıklama sınırı; program/include için DOĞRULANMADI
@@ -156,6 +168,41 @@ ENDMODULE.
 """
 
 
+def ad_politikasi():
+    """Müşteri ad alanı kararının TEK kaynağı: foundation `sapadt/lib/utils/ad_politikasi.py`. Desen burada YENİDEN
+    YAZILMAZ. Yüklenemezse istisna yükselir — çağıran fail-closed davranır (namespace'li adı reddeder)."""
+    if str(FOUNDATION_SCRIPTS) not in sys.path:
+        sys.path.insert(0, str(FOUNDATION_SCRIPTS))
+    import sapadt  # noqa: F401 — import anında `sapadt/lib/`i sys.path'e ekler
+    from utils import ad_politikasi as pol
+    return pol
+
+
+def program_adi_coz(prog: str):
+    """→ (önek, gövde_kökü, ad_parçası, None) ya da (None, None, None, red_ayrıntısı).
+
+    `ZSD001_P_X` → ('', 'ZSD001', 'X') · `/NSPC/SD001_P_X` → ('/NSPC/', 'SD001', 'X') — yalnız namespace projede
+    bildirilmişse. Z/Y adında yapılandırma OKUNMAZ (`musteri_govdesi`); politika yüklenemezse Z/Y yerel desenle
+    sürer, namespace'li ad RED (fail-closed)."""
+    try:
+        pol = ad_politikasi()
+    except Exception as exc:  # noqa: BLE001
+        m = AD_DESENI.match(prog)
+        if m:
+            return "", m["govde"], m["ad"], None
+        return None, None, None, f" · ad politikası yüklenemedi ({type(exc).__name__}) — yalnız Z/Y adı kabul edilir"
+    og = pol.musteri_govdesi(prog)
+    if og is None or not pol.musteri_adi_mi(prog, "prog"):
+        return None, None, None, pol.red_gerekcesi(prog)
+    onek, govde = og
+    m = GOVDE_DESENI.match(govde)
+    if not m:
+        return None, None, None, ""
+    if onek in ("Z", "Y"):
+        return "", onek + m["govde"], m["ad"], None
+    return onek, m["govde"], m["ad"], None
+
+
 URETICI = {"T01": top_include, "S01": sel_include, "C01": cls_include, "F01": f01_include,
            "O01": o01_include, "I01": i01_include}
 SONEK = {"T01": "TOP", "S01": "SEL", "C01": "CL", "F01": "F01", "O01": "O01", "I01": "I01"}
@@ -170,6 +217,11 @@ def cli_plani(ctx: dict) -> str:
         "",
         "CLI yazma sırası — METİN; bu script ÇALIŞTIRMAZ. Otorite: sap-adt-foundation → references/foundation-ops.md §4.2",
         "Her yazma çağrısı: --sap-write --scope S0|S1|S2 (+ --reason / --intake); transport ve paket KULLANICIDAN.",
+    ]
+    if ctx["onek"]:
+        satir.append("Namespace'li ad: Git Bash'te her çağrının önüne MSYS_NO_PATHCONV=1 koy (`/` ile başlayan argüman yol "
+                     "sanılıp çevrilir).")
+    satir += [
         "  1) Her include için:  adt_post_shell  object_type=include  (açıklama aşağıda)",
     ]
     for k, _ in ctx["includes"]:
@@ -187,6 +239,13 @@ def cli_plani(ctx: dict) -> str:
     return "\n".join(satir)
 
 
+def yerel_dosya_adi(ad: str) -> str:
+    """Namespace'siz ad AYNEN döner; namespace'li ad foundation `yerel_ad` ile (`/NSPC/X` → `#nspc#x`)."""
+    if "/" not in ad:
+        return ad
+    return ad_politikasi().yerel_ad(ad)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Klasik ABAP program iskeleti (yerel dosya; SAP'ye yazmaz)")
     ap.add_argument("program", help="Program adı, ör. ZSD001_P_ORDER_LIST (en fazla 26 karakter)")
@@ -197,17 +256,27 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="Var olan dosyaların üzerine yaz")
     args = ap.parse_args()
 
-    prog = args.program.strip().upper()
-    m = AD_DESENI.match(prog)
-    if not m:
-        print("[HATA] Ad deseni <GÖVDE>_P_<AD> ya da <GÖVDE>_R_<AD> olmalı, Z/Y ile başlamalı "
-              "(sap-dev → references/naming.md §4.1).", file=sys.stderr)
+    ham = args.program.strip()
+    prog = ham.upper()
+    if not ham.isascii():
+        # Büyük harfe çevirme ASCII dışı harfi başka bir ASCII ada dönüştürür (`ß`→`SS`, `ﬁ`→`FI`, `ſ`→`S`, `ı`→`I`)
+        # ve dönüşmüş ad desenden geçerdi ⇒ denetim ÇEVRİLMEDEN önceki ada uygulanır.
+        onek, govde_koku, ad_parcasi, red = None, None, None, (
+            f" · adda ASCII dışı karakter var ({ham!r}); büyük harfe çevrilince başka bir ada dönüşür — SAP adı "
+            "A-Z 0-9 _ (ve /<NS>/) taşır")
+    else:
+        onek, govde_koku, ad_parcasi, red = program_adi_coz(prog)
+    if red is not None:
+        print("[HATA] Ad deseni <GÖVDE>_P_<AD> ya da <GÖVDE>_R_<AD> olmalı; önek Z/Y ya da projede bildirilmiş /<NS>/ "
+              "(sap-dev → references/naming.md §3-§4.1)." + red, file=sys.stderr)
         if prog.startswith("/") or re.match(r"^[A-Z]:[/\\]", prog):
-            # Namespace'li ad (`/NS/…`) bu yerel iskelet üreticide desteklenmez (müşteri ad alanı kararı Z/Y; namespace
-            # kabulü yazma kapısının proje yapılandırmasıyla verilir). Git Bash `/` ile başlayan argümanı tırnaklı olsa da
-            # yol sanıp çevirir (`/NS/PROG` → `C:/Program Files/Git/NS/PROG`; kaynak ekipte ölçüldü).
-            print("NOT: namespace'li program adı (/<NS>/…) bu iskelet üreticide desteklenmiyor; ad bir sürücü yolu gibi "
-                  "görünüyorsa Git Bash dönüştürmüş olabilir — komutun önüne MSYS_NO_PATHCONV=1 koy.", file=sys.stderr)
+            # Namespace'li ad (`/NS/…`) yalnız projede `customer_namespaces` ile bildirilmişse kabul edilir (karar
+            # `ad_politikasi`). Git Bash `/` ile başlayan argümanı tırnaklı olsa da yol sanıp çevirir
+            # (`/NS/PROG` → `C:/Program Files/Git/NS/PROG`; kaynak ekipte ölçüldü).
+            print("NOT: namespace'li program adı (/<NS>/…) yalnız projede sap-project.json → customer_namespaces ile "
+                  "bildirilmişse kabul edilir (komut proje kökünden koşulur); ad bir sürücü yolu gibi görünüyorsa "
+                  "Git Bash "
+                  "dönüştürmüş olabilir — komutun önüne MSYS_NO_PATHCONV=1 koy.", file=sys.stderr)
         # K-O① (2026-09-18): bu red sessizce aşılmıştı (ad desenine uymayan dosya elle yazıldı)
         print("HATIRLATMA: bu reddi aşmak için dosyaları elle yazma, deseni ya da `.rules.md`'yi "
               "DEĞİŞTİRME — adı kullanıcıyla netleştir (core/00-temel.md §3).", file=sys.stderr)
@@ -221,17 +290,18 @@ def main() -> int:
         return 2
 
     kodlar = ["T01"] + (["S01"] if args.selscreen else []) + ["C01", "F01"] + (["O01", "I01"] if args.dialog else [])
-    inc = {k: f"{m['govde']}_I_{m['ad']}_{k}" for k in kodlar}
+    inc = {k: f"{onek}{govde_koku}_I_{ad_parcasi}_{k}" for k in kodlar}
     uzun = [n for n in inc.values() if len(n) > OBJE_MAX]
     if uzun:
         print(f"[HATA] 30 karakteri aşan include adı: {uzun}", file=sys.stderr)
         return 2
 
-    ctx = {"prog": prog, "prog_lc": prog.lower(), "title": title, "dialog": args.dialog,
+    ctx = {"prog": prog, "prog_lc": prog.lower(), "title": title, "dialog": args.dialog, "onek": onek,
            "inc": inc, "includes": [(k, inc[k]) for k in kodlar]}
-    dosyalar = {f"{prog}.prog.abap": ana_program(ctx)}
+    # Yerel dosya adı: namespace'siz ad AYNEN (eski davranış) · `/NSPC/X` → `#nspc#x` (abapGit; `/` yol parçası olamaz).
+    dosyalar = {f"{yerel_dosya_adi(prog)}.prog.abap": ana_program(ctx)}
     for k in kodlar:
-        dosyalar[f"{inc[k]}.prog.abap"] = URETICI[k](ctx)
+        dosyalar[f"{yerel_dosya_adi(inc[k])}.prog.abap"] = URETICI[k](ctx)
 
     out = Path(args.out)
     var_olan = [n for n in dosyalar if (out / n).exists()]

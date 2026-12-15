@@ -39,6 +39,41 @@ gerçek sebep inaktif binding. Statik inceleme bunu yakalayamaz (canlı durum) �
 Tarihsel: SRVB yaratma bir dönem `400 Session Timed Out` verdi (içerik tipi ve stateful başlık düzeltilince bile); sonra
 geçerli gövdeyle 201 ölçüldü. RAP Generator REST'i ölçülen on-prem sistemde kullanılamadı (üreteç listesi boştu).
 
+**Yayına girecek CDS parametresi veri elemanı tiplidir:** OData V2 ile yayınlanan tüketim view'ının parametresi
+`p_x : char1` gibi bir veri elemanıyla tiplenir. `p_x : abap.char( 1 )` ile view aktif olur ama servis yayını
+`TYPE_NOT_FOUND` verir; yayına girmeyen alt katman view'larında `abap.char( 1 )` sorun çıkarmadı. Ölçüm: ekip deneyimi,
+tek geliştirme, S/4HANA 2025; V4 yayını ve başka gömülü tipler ölçülmedi.
+
+### 3.1 Yayın sonrası hub kaydı — "yayında" ≠ "taşınabilir"
+
+Publish `SEVERITY=OK` ve `$metadata` 200 iken Gateway hub kaydı (TADIR `R3TR IWSG` + `R3TR IWOM`) `$TMP`'de ve hiçbir
+istekte olmadan kalır ⇒ paketten kurulan taşıma servisi hedefe **götürmez**; kusur yalnız taşımada görünür.
+- **`$TMP` SAP tasarımıdır** (ekip çekirdeğinde SAP standart kaynağı okundu, S/4 2025): ADT publish zinciri
+  `CL_RAP_SERVICE_BINDING_V2~publish_locally`'ye iner; imzasında paket/istek parametresi yok, gövdede `iv_package = '$TMP'`.
+  İsteğe paket/istek eklemek işe yaramaz — **pakete alma ayrı bir adımdır**. SAP Learning "Defining Business Services"
+  da ADT Publish'i yerel test yolu olarak anlatır; taşınacak servis için önce ADT'de unpublish, sonra
+  `/IWFND/MAINT_SERVICE`'te paket + istekle kayıt.
+- **Ne zaman:** her yayından (ilk ve yeniden yayın) sonra, servisi taşıyacak istek release edilmeden önce.
+- **Elle yol (kullanıcı yapar; aXet'te araç yok):** Z adlı servis → SE03 ile mevcut IWSG/IWOM'u servisin paketine ve bir
+  isteğe al, TADIR/E071 ile doğrula. Namespace'li (`/<NS>/`) servis → unpublish → `/IWFND/MAINT_SERVICE`'te `/<NS>/` teknik
+  ad + model + paket + istek → TADIR/E071/`$metadata` ile doğrula (yayınlıyken SRVB paketi değiştirilemez; arada servis
+  403 ile kapalı kalır). İlgili SAP notları (başlıkları görüldü): 2424613 (`$TMP`'deki OData servisini isteğe atama;
+  belirti hedefte "No service found" + ICF inaktif) · 3368107 · 3764298 · 3758560. Ekip deneyimi: SE03 ile pakete alınan
+  Z adlı V2 servisler QA/PRD'de sorunsuz çalıştı; hedefte "No service found" / ICF inaktif / 403 görülürse yeniden değerlendir.
+- **aXet ölçümü:** `adt_publish_service`, `published` `true` ise hub kaydını **salt okur** ölçer (yalnız SELECT; araç
+  çıktısında `hub_kaydi` + `hub_kaydi_notice`). `hub_kaydi.hukum`: `tasinabilir` (IWSG ve IWOM `$` ile başlamayan pakette ve
+  en az bir istekte) · `uyari` (yerel pakette ya da istekte değil) · `olculemedi` (kayıt bulunamadı / ad türetilemedi /
+  sorgu düştü — "taşınabilir" hükmü DEĞİLDİR: taşınabilir olduğu ölçülmedi). Uyarı `ok`'u düşürmez; ama `hub_kaydi_notice` varsa kullanıcıya **aynen** iletilir
+  ve taşıma öncesi elle adım hatırlatılır. OA2S yalnız bilgi (`hub_kaydi.bilgi`), hükme girmez.
+- **Ad okunur, türetilmez:** `/IWFND/I_MED_SRH` (`OBJECT_NAME` = SRVB → `SRV_IDENTIFIER` = IWSG adı) → `/IWFND/I_MED_SRG`
+  (`MODEL_IDENTIFIER` = IWOM adı; birden çok aktif model varsa hepsi pakette ve istekte olmalı). Örnek:
+  `ZSD000_UI_X_O2` → `ZSD000_UI_X_O2_0001` → `ZSD000_UI_X_O2_0001_BE`; namespace'li modelde `_MDL_` olabilir
+  (`/<NS>/…_O2_MDL_0001_BE`) ⇒ addan tahmin edilmez. SRH/SRG SAP iç tablolarıdır (released değil); zincir okunamaz ya da kayıt
+  döndürmezse eski yol: Z adı türetilir, namespace'li IWOM ÖLÇÜLEMEDİ. Hangisinin kullanıldığını `hub_kaydi.ad_kaynagi` söyler
+  (`zincir` · `turetildi_bos` · `turetildi_okunamadi` · `ad_gecersiz`).
+- Bu ölçüm `$metadata` probunun yerini tutmaz (tablo kaydı ≠ servis çalışıyor). aXet tarafında canlı sistemde **ÖLÇÜLMEDİ**
+  (çevrimdışı testler); OData V4 ölçülmedi.
+
 ## 4. aXet CLI eşlemesi
 
 | Adım | CLI | Not |
@@ -47,7 +82,7 @@ geçerli gövdeyle 201 ölçüldü. RAP Generator REST'i ölçülen on-prem sist
 | SRVD kaynak + aktivasyon | `adt_get srvd` → `adt_push_source srvd` → `adt_activate srvd` | |
 | SRVB yaratma | **araç yok** (`adt_post_shell srvb` → `unsupported_type`; REST yaratma yolu bloke — §3 tarihçesi) | kullanıcı Eclipse ADT'de (açıklama `master_language`'de, tam) |
 | SRVB aktivasyon | `cli adt_activate '{"name":"ZSD001_UI_ORDER_O2","object_type":"srvb"}'` | aktivasyon yanıtı kanonik hükümle okunur (`activationExecuted="true"` + E/A yok); gövde hüküm taşımıyorsa worklist sondası karar verir (layering §7) |
-| Publish (V2) | `cli adt_publish_service '{"name":"ZSD001_UI_ORDER_O2","version":"0001"}'` | hüküm gövdedeki `SEVERITY`'den: `published` `true` / `false` / `null` (= ÖLÇÜLEMEDİ, `ok` yine false) |
+| Publish (V2) | `cli adt_publish_service '{"name":"ZSD001_UI_ORDER_O2","version":"0001"}'` | hüküm gövdedeki `SEVERITY`'den: `published` `true` / `false` / `null` (= ÖLÇÜLEMEDİ, `ok` yine false) · `published` true ise `hub_kaydi` (+ `hub_kaydi_notice`) — taşınabilirlik ölçümü, §3.1 |
 | `$metadata` okuma | ADT aracı yok; salt-okur script: `%sap-ui5-fiori` `scripts/fetch_ui_source.py metadata <SERVIS> --url <URL> --client <NNN> [--alan <Ad> --tip <EntityType>]` (kimlik env → proje `.conn_adt` yalnız aynı sistem → Windows giriş penceresi; deploy-and-local-run §7.5) | script ölçemezse (exit 2) kullanıcı `/sap/opu/odata/sap/<SRVB>/$metadata`'yı tarayıcıda açıp ilgili `EntityType` bloğunu paylaşır; parolası istenmez, kimlik bilgili yeni script yazılmaz |
 | SRVB okuma | yok — SRVB CLI tip tablosunda yok (kod okuması); SRVB için yalnız `adt_activate srvb` ve `adt_publish_service` | durum için `adt_inactive_objects` + publish sonucu |
 
@@ -75,6 +110,9 @@ UI testine göndermeden önce `$metadata` deterministik kontrolü yapılır.
   Gateway istemcisi ya da tarayıcı eklentisiyle koşar.
 - Publish ≠ Fiori launchpad/IAM yayını. Katalog/rol (IAM/BC/BR) ayrı iştir.
 - Publish başarısızsa DUR ve kullanıcıya raporla; zinciri "yayında" sayma.
+- Publish başarılı ama `hub_kaydi.hukum` `uyari` ise servis yayındadır ama hub kaydı yerel pakette ya da istekte değildir,
+  paketten kurulan taşıma onu **götürmez** (§3.1). `olculemedi` ise servis yayındadır ama **taşınabilir olduğu ölçülmedi**
+  (taşınamaz olduğu da ölçülmedi). İkisinde de notice'i kullanıcıya ilet, elle pakete alma kontrolünü iş listesine yaz.
 
 ## 7. Salt-okunur rapor servisi (behavior'suz) — ÇALIŞAN
 

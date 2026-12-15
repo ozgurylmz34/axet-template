@@ -53,7 +53,7 @@ Karar belirsizse DUR, kullanıcıya sor. Ayrıntı: `references/segw-service.md`
 ### 3. Servis ve entity tasarımında kullanıcıyla mutabık kal
 Kod yazmadan önce tek mesajda göster ve onay al: entity/entity set/property adları ve tipleri, anahtar alanlar,
 navigation'lar, function import adı ve **tüm** parametreleri, hangi işlemin hangi API ile yazılacağı (`%sap-dev` → `write-api-selection.md`),
-yetki nesnesi, kilit nesnesi, ETag alanı. Belirsiz bir nokta varsa hepsini tek seferde sor; yapım ortasında soru
+yetki nesnesi, kilit nesnesi, ETag alanı. Belirsiz bir nokta varsa hepsini yapımdan önce sor (çekirdek §3: bağımsızlar bir arada, bağımlılar sırayla); yapım ortasında soru
 açma. Yeni DDIC/DTEL gerekiyorsa ad ve metinler kullanıcıdan (`%sap-dev`).
 
 ### 4. Model tarafı (SEGW) — kullanıcı yapar, model tarif eder

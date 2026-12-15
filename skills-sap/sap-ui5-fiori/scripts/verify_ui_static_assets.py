@@ -16,6 +16,11 @@ Her uygulama için (`--subdir`, varsayılan help):
   EKSEN ① canlı ↔ dist (deploy edilen): fark = FARKLI. Dosya dist'te yoksa taban webapp (not basılır).
   EKSEN ② canlı ↔ webapp (kaynak): fark = KAYNAK FARKI (canlı == dist ama webapp'te build edilmemiş değişiklik).
 
+UI5 REUSE LIBRARY (`ui5.yaml` type: library): kaynak kökü `webapp` yerine `src/<ns-yolu>/` (src altındaki tek
+`.library`'nin dizini — `deploy_ui.kutuphane_kaynak_koku`); dist Flat düzende olmalıdır (dist kökü = BSP kökü). Namespace
+düzenli dist (`dist/resources/`) ya da çözülemeyen kaynak kökü → o library OLCULEMEDI, ölçüm KOŞMAZ. Etiketlerde `webapp`
+yerine kaynak kökünün göreli yolu basılır; uygulamada çıktı değişmez. (Gerçek ICF/BSP'de library ÖLÇÜLMEDİ.)
+
 Kullanım:
   python verify_ui_static_assets.py <app_dir> [<app_dir>...] [--subdir help] [--ignore-cert]
 Kimlik: env FIORI_TOOLS_USER / FIORI_TOOLS_PASSWORD. Hedef URL/client/BSP: her uygulamanın ui5-deploy.yaml'ı.
@@ -32,13 +37,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _bspnet as B  # noqa: E402
+from deploy_ui import kutuphane_kaynak_koku, kutuphane_mi  # noqa: E402
 
 INJECTED_META = re.compile(
     r'<meta name="sap-client"[^>]*>'
     r'<meta name="sap-ui-fesr"[^>]*>'
     r'<meta name="sap\.whitelistService"[^>]*>'
 )
-TEXT_SUFFIXES = {".html", ".htm", ".css", ".js", ".json", ".txt", ".xml", ".properties"}
+TEXT_SUFFIXES = {".html", ".htm", ".css", ".js", ".json", ".txt", ".xml", ".properties", ".library"}
+
+
+def sonek_al(rel) -> str:
+    """Uzantı (küçük harf). Noktayla başlayan uzantısız ad (`.library`) için adın kendisi — `Path(".library").suffix`
+    BOŞ döner ⇒ dosya ikili sayılır, SAP'nin CRLF ile sunduğu `.library` sahte FARK olurdu."""
+    p = Path(rel)
+    return (p.suffix or (p.name if p.name.startswith(".") else "")).lower()
 BUILD_DONUSUMLU = {".properties"}
 _U_KACIS = re.compile(r"(?<!\\)((?:\\\\)*)\\u([0-9a-fA-F]{4})")
 _PROP_SATIR = re.compile(r"\s*((?:[^=:\s\\]|\\.)+)\s*[=:]?\s*(.*)$")
@@ -99,16 +112,28 @@ def check_app(app_dir: Path, subdir: str, kimlik, ignore_cert: bool) -> tuple[st
     ayar = B.deploy_ayari(app_dir)
     if not ayar or not ayar.get("gorev") or not ayar.get("url") or not ayar.get("name"):
         return "OLCULEMEDI", "ui5-deploy.yaml yok / deploy-to-abap target.url ya da app.name okunamadı"
-    src, dist = app_dir / "webapp" / subdir, app_dir / "dist" / subdir
+    ke = "webapp"   # kaynak kökü etiketi (uygulama: webapp · library: src/<ns-yolu>)
+    if kutuphane_mi(app_dir):
+        kaynak_kok, neden = kutuphane_kaynak_koku(app_dir)
+        if kaynak_kok is None:
+            return "OLCULEMEDI", f"UI5 library ama kaynak kökü çözülemedi — {neden} (ölçüm KOŞMADI)"
+        if (app_dir / "dist" / "resources").is_dir():
+            return "OLCULEMEDI", ("UI5 library dist'i Namespace düzeninde (dist/resources/) — deploy_ui bunu deploy "
+                                  "etmez; `--output-style Flat` ile build et (ölçüm KOŞMADI)")
+        ke = kaynak_kok.relative_to(app_dir).as_posix()
+        src = kaynak_kok / subdir
+    else:
+        src = app_dir / "webapp" / subdir
+    dist = app_dir / "dist" / subdir
     if not src.is_dir() and not dist.is_dir():
-        return "ATLANDI", f"webapp/{subdir} ve dist/{subdir} yok — kıyaslanacak statik dosya yok"
+        return "ATLANDI", f"{ke}/{subdir} ve dist/{subdir} yok — kıyaslanacak statik dosya yok"
     webapp_d, dist_d = _dosyalar(src), _dosyalar(dist)
     adlar = sorted(webapp_d.keys() | dist_d.keys())
     same, diff, kaynak_farki, missing, dist_stale = [], [], [], [], []
     taban_webapp, yalniz_dist, donusum = [], [], []
     for rel in adlar:
         w, d = webapp_d.get(rel), dist_d.get(rel)
-        sonek = Path(rel).suffix.lower()
+        sonek = sonek_al(rel)
         try:
             live = B.http_get(B.bsp_url(ayar, f"{subdir}/{rel}"), kimlik, ignore_cert)
         except urllib.error.HTTPError as e:
@@ -129,7 +154,7 @@ def check_app(app_dir: Path, subdir: str, kimlik, ignore_cert: bool) -> tuple[st
         else:
             taban_webapp.append(rel)
             if not icerik_esit(live, wb, sonek, cozumle=True):
-                diff.append(f"{rel} (canlı={len(live)}B webapp={len(wb)}B — dist'te yok, taban webapp)")
+                diff.append(f"{rel} (canlı={len(live)}B {ke}={len(wb)}B — dist'te yok, taban {ke})")
                 continue
         if wb is None:
             yalniz_dist.append(rel)
@@ -145,19 +170,19 @@ def check_app(app_dir: Path, subdir: str, kimlik, ignore_cert: bool) -> tuple[st
     for rel in diff:
         print(f"      [FARKLI] {rel}")
     for rel in kaynak_farki:
-        print(f"      [KAYNAK FARKI] {rel}  (canlı == dist ama webapp'te build edilmemiş değişiklik → build + onaylı deploy)")
+        print(f"      [KAYNAK FARKI] {rel}  (canlı == dist ama {ke}'te build edilmemiş değişiklik → build + onaylı deploy)")
     for rel in missing:
         print(f"      [CANLIDA YOK/OKUNAMADI] {rel}")
     for rel in dist_stale:
-        print(f"      [UYARI] webapp ≠ dist: {rel}  (deploy dist'i gönderir → önce build)")
+        print(f"      [UYARI] {ke} ≠ dist: {rel}  (deploy dist'i gönderir → önce build)")
     if taban_webapp:
-        print(f"      [BİLGİ] dist/{subdir}'de yok → taban webapp ({len(taban_webapp)}): {_kisalt(taban_webapp)}")
+        print(f"      [BİLGİ] dist/{subdir}'de yok → taban {ke} ({len(taban_webapp)}): {_kisalt(taban_webapp)}")
     if yalniz_dist:
         print(f"      [BİLGİ] yalnız dist'te, kaynak kıyası yok ({len(yalniz_dist)}): {_kisalt(yalniz_dist)}")
     if donusum:
         print(f"      [BİLGİ] beklenen build dönüşümü ({len(donusum)}): \\uXXXX çözülünce EŞİT — {_kisalt(donusum)}")
-    note = f"{len(same)}/{len(adlar)} dosya canlıda AYNI (BSP={ayar['name']}, taban={'dist' if dist.is_dir() else 'webapp (dist yok)'})"
-    for etiket, liste in (("FARKLI", diff), ("KAYNAK-FARKI", kaynak_farki), ("YOK", missing), ("webapp≠dist", dist_stale)):
+    note = f"{len(same)}/{len(adlar)} dosya canlıda AYNI (BSP={ayar['name']}, taban={'dist' if dist.is_dir() else ke + ' (dist yok)'})"
+    for etiket, liste in (("FARKLI", diff), ("KAYNAK-FARKI", kaynak_farki), ("YOK", missing), (f"{ke}≠dist", dist_stale)):
         if liste:
             note += f" · {etiket}={len(liste)}"
     if diff or kaynak_farki or missing:

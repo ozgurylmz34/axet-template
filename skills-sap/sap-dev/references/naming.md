@@ -68,6 +68,16 @@ Standart programa bağlı exit include'ları bu türetme kuralına tabi değildi
 | Behavior implementation sınıfı | sınıf deseni (§4.5) | `ZCL_SD001_ORDER` (`ZBP_*` kullanılmaz) |
 | Draft tablosu | `A` … `_D` | `ZSD001_A_ORDER_D` |
 
+**Namespace'li projede (§3) view entity adı:** bildirilmiş `/<NS>/` paket gövdesinin değil, `Z`/`Y` önekinin yerine
+geçer; tip harfi gövdeden SONRA gelir. Ad = önek + gövde, gövde `<MOD 2-4 harf><3 hane>_<I|C|R|E>_<AD>`:
+`/NSPC/SD001_I_ORDER` · `/NSPC/SD001_C_ORDER` · `/NSPC/SD001_R_ORDER` · `/NSPC/SD001_E_ORDER`. `/NSPC/I_ORDER` ya da
+`/NSPC/R_ORDER` biçimi YOKTUR (gövdede modül + numara şart). Behavior definition yine kök view adıdır
+(`/NSPC/SD001_I_ORDER`); behavior sınıfı §4.5 desenidir (`/NSPC/CL_SD001_ORDER`, §3).
+Klasik (DDIC tabanlı) view'ın `sqlViewName`'i `<GÖVDE>_V_<1-5>` ve en çok 14 karakterdir (`sap-cds-ddic` →
+`references/cds.md` §3.2). Namespace'li pakette önek bu sınırı doldurur: `/NSPC/SD001_V_` tek başına 14 karakter,
+en kısa namespace'le (3 karakter) `/ABC/SD001_V_` 13 karakter ⇒ en çok 1 karakter kalır. Namespace'li pakette
+view entity kullan (view entity `sqlViewName` taşımaz). SAP'nin namespace'li SQL view sınırı ÖLÇÜLMEDİ.
+
 ### 4.4 Fonksiyon grubu ve modül (klasik — yalnız `_CLC`)
 | Obje | Tip | Örnek |
 |---|---|---|
@@ -183,7 +193,7 @@ TITLE boş ya da `master_language` dışında bırakılmaz (kesin yasak D).
 ## 7. Kontrol listesi
 | Kontrol | Örnek |
 |---|---|
-| Z/Y öneki var | `ZSD001_C_ORDER` |
+| Z/Y öneki ya da bildirilmiş `/<NS>/` var | `ZSD001_C_ORDER` · `/NSPC/SD001_C_ORDER` |
 | Modül kodu doğru | `ZSD…`, `ZMM…`, `ZFI…` |
 | Paket numarası sıralı, alt çizgisiz | `ZSD001` |
 | Obje tipi öneki doğru | `CL` `IF` `T` `S` `C` `I` `R` `E` |

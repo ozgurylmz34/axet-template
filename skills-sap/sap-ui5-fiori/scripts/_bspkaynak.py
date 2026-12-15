@@ -52,6 +52,16 @@ ANLIK_KLASOR = ".canli"          # uygulama klasöründe canlı anlık görünt�
 ANLIK_BILGI = "bilgi.json"
 
 
+def odata_repo_yolu(bsp: str) -> str:
+    """UI5 repository OData yolu; BSP adı anahtar literaline KODLANARAK yazılır (Z232).
+
+    Namespace'li ad (`/NS/APP`) kodlamasız yazılırsa yol `Repositories('/NS/APP')` olur ve ad içindeki `/` yol
+    ayıracı gibi okunur. ADT yolu (`ADT_FILESTORE`) gibi `quote(safe="")`: `/` → `%2F`. Harf KORUNUR (foundation
+    `url_segmenti` küçük harfe çevirdiği için burada kullanılmaz) ⇒ Z/Y adında çıktı eski yolla bayt bayt aynı.
+    ⚠ Namespace'li gerçek bir BSP'ye OData isteği ÖLÇÜLMEDİ (canlı teyit: Z231)."""
+    return ODATA_REPO.format(bsp=urllib.parse.quote(str(bsp), safe=""))
+
+
 class IndirmeHatasi(Exception):
     pass
 
@@ -132,7 +142,7 @@ def odata_indir(taban: str, client: str, bsp: str, kimlik, sertifika_yok_say: bo
                 get=None) -> tuple[dict, dict]:
     """→ ({rel: bayt}, {Name, Package, Description, Info}). HTTP hatası istisna olarak yükselir."""
     get = get or B.http_get
-    url = _url(taban, ODATA_REPO.format(bsp=bsp), client,
+    url = _url(taban, odata_repo_yolu(bsp), client,
                {"$format": "json", "CodePage": "'UTF8'", "DownloadFiles": "'RUNTIME'"})
     ham = get(url, kimlik, sertifika_yok_say)
     try:
@@ -527,7 +537,7 @@ def bsp_canlida_mi(taban: str, client: str, bsp: str, kimlik, sertifika_yok_say:
     başka her hata (401, 500, ağ, zaman aşımı) → None (ölçülemedi). Salt-okur GET, dosya indirmez."""
     get = get or B.http_get
     try:
-        get(_url(taban, ODATA_REPO.format(bsp=bsp), client, {"$format": "json"}), kimlik, sertifika_yok_say)
+        get(_url(taban, odata_repo_yolu(bsp), client, {"$format": "json"}), kimlik, sertifika_yok_say)
         return True, "OData repo servisinde var"
     except Exception as exc1:  # noqa: BLE001
         k1 = _http_kodu(exc1)

@@ -190,11 +190,17 @@ class DdicAdOnerisiKuraliTest(unittest.TestCase):
         self.assertRegex(a, r"Standarda eklenmeyen bağımsız Z DDIC")
 
     def test_rol_brifingi_s1_kanonik_bolumun_birebir_kopyasi(self):
-        """role-briefs S1 'birebir kopya' der: kanonik KESİN YASAKLAR bölümüyle aynı olmalı (Z103 bug gate)."""
+        """role-briefs S1 'birebir kopya' der: kanonik KESİN YASAKLAR bölümüyle aynı olmalı (Z103 bug gate).
+
+        Z250 (2026-12-15): kanonik bölüm `core/sap/00-sap.md`'deki `AXET-SAP-YASAK-KANON:BASLA/BITIR`
+        işaretlerinin ARASIdır ve damganın okuduğu genel fonksiyondan (`sap_stamp.kanonik_govde`) alınır;
+        işaret satırları karşılaştırmaya girmez (ölçüldü: S1 işaret satırı taşımaz, gövde S1'e birebir eşit)."""
         import sys
         sys.path.insert(0, str(AXET_HOME / "scripts"))
         import sap_stamp
-        kanonik = sap_stamp._BOLUM.search(_oku(AXET_HOME / "core" / "sap" / "00-sap.md")).group(0).strip()
+        kanonik = sap_stamp.kanonik_govde()
+        self.assertNotIn("AXET-SAP-YASAK-KANON", kanonik)
+        self.assertIn("## ⛔ KESİN YASAKLAR", kanonik)
         rb = _oku(SAP / "sap-dev" / "references" / "role-briefs.md")
         bas = rb.index("```text\n", rb.index("### S1 — Kesin yasaklar")) + len("```text\n")
         self.assertEqual(kanonik, rb[bas:rb.index("```", bas)].strip())
@@ -326,10 +332,11 @@ class CekirdekBelgeOkumaTest(unittest.TestCase):
         alt = [s for s in blok.splitlines()[1:] if s.startswith("  - ")]
         beklenen = {"`.docx` → `read_docx`": ("görsel işaretsiz düşer", "tablo yapısı kaybolur"),
                     "`.xlsx` → `%office-excel` `profile`": ("`read_xlsx` metin hücresini boş",),
-                    "`.pdf` → `read_pdf`": ("\"taranmış PDF\" HÜKMÜ VERME", "`pdftotext`", "kullanıcıdan metin"),
+                    "`.pdf` → `read_pdf`": ("\"taranmış PDF\" HÜKMÜ VERME", "/scripts/pdf_metin.py <dosya>", "`pdftotext`",
+                                            "kullanıcıdan metin"),
                     "`.pptx` → araç yok": (),
                     "`.png`/`.jpg`/`.jpeg`/`.gif` (harf duyarsız) → `view`": (),
-                    "`.bmp`/`.emf`/`.wmf` → Pillow": ("PNG iste",)}
+                    "`.bmp`/`.emf`/`.wmf` → Pillow": ("System.Drawing", "yoldaki `'` → `''`", "PNG iste")}
         for tur, parcalar in beklenen.items():
             with self.subTest(tur=tur):
                 satir = next((s for s in alt if tur in s), None)
@@ -342,6 +349,7 @@ class CekirdekBelgeOkumaTest(unittest.TestCase):
         self.assertNotIn("%sap-", self.md)
         betik = AXET_HOME / "skills" / "office-excel" / "scripts" / "office_excel.py"
         self.assertIn('sub.add_parser("profile"', _oku(betik))
+        self.assertIn("def pdftotext_bul", _oku(AXET_HOME / "scripts" / "pdf_metin.py"))
         blok = self._var(self.md, "- **Dosya okuma — tür → araç**")
         skiller = re.findall(r"%([a-z][a-z0-9-]+)", blok)
         self.assertEqual(skiller, ["office-excel"])

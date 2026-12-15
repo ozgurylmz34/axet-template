@@ -4,7 +4,7 @@
 
 Sözleşme (kaynak çekirdekteki `bsp_adi_namespace` vakasının aXet karşılığı):
   · BSP adı = ilk `deploy-to-abap` görevinin `configuration.app.name`'i; karar foundation `ad_politikasi`'ndan:
-    Z/Y ya da projede `sap-project.json` → `customer_namespaces` ile bildirilmiş `/<NS>/` (+ `.conn_adt`).
+    Z/Y ya da projede `sap-project.json` → `customer_namespaces` ile bildirilmiş `/<NS>/` (Z257: `.conn_adt` gerekmez).
   · Bildirilmemiş `/<NS>/` ve SAP adı RED · politika yüklenemezse RED (fail-closed) · harf duyarsız.
   · Canlı yol: Z/Y → `/sap/bc/ui5_ui5/sap/<bsp>/` · `/NS/APP` → `/sap/bc/ui5_ui5/<ns>/<app>/`; biçimsiz
     eğik çizgili ad → ValueError (sahte `…/sap//x/app/` yolu kurulmaz).
@@ -125,15 +125,21 @@ class TestPrepareAdPolitikasi(unittest.TestCase):
         H.kaydet("prepare: bildirilmemiş /OTHR/ RED (negatif)", "rc=1 İHLAL", f"rc={rc}", ok)
         self.assertTrue(ok, out)
 
-    def test_namespace_baglanti_dosyasi_yoksa_red(self):
-        proje = _proje(conn=False)
+    def test_namespace_baglanti_dosyasi_yoksa_bildirim_yeterli(self):
+        """Z257 (kullanıcı kararı 2026-12-15 "bildirim yeterli"): `.conn_adt` yokken bildirilmiş `/NSPC/` KABUL;
+        bağlantısız + bildirim yok → RED. (Deploy'un kendisi `gate.check_write` tier'ı `.conn_adt`'den okur.)"""
+        proje, bos = _proje(conn=False), _proje(namespaces=(), conn=False)
         try:
             rc, out = self._prepare("/NSPC/ORDER", proje)
+            rc2, out2 = self._prepare("/NSPC/ORDER", bos)
         finally:
             shutil.rmtree(proje, ignore_errors=True)
-        ok = rc == 1 and "[İHLAL] BSP adı '/NSPC/ORDER'" in out and "KAPALI" in out
-        H.kaydet("prepare: .conn_adt yok → namespace kabulü kapalı (fail-closed)", "rc=1 İHLAL", f"rc={rc}", ok)
-        self.assertTrue(ok, out)
+            shutil.rmtree(bos, ignore_errors=True)
+        ok = (rc == 0 and "[HAZIR] BSP=/NSPC/ORDER" in out and "[İHLAL]" not in out
+              and rc2 == 1 and "[İHLAL] BSP adı '/NSPC/ORDER'" in out2 and "bildirilmemiş" in out2)
+        H.kaydet("prepare: .conn_adt yok → bildirim yeterli · bildirimsiz RED (Z257)", "rc=0 / rc=1",
+                 f"rc={rc}/{rc2}", ok)
+        self.assertTrue(ok, out + "\n---\n" + out2)
 
     def test_project_dir_yok_namespace_red(self):
         rc, out = self._prepare("/NSPC/ORDER")

@@ -4,8 +4,9 @@
 > mekaniği `freestyle-odata-v2.md`, liste ekranı `list-grid-alv.md`, çalıştırma ve deploy `deploy-and-local-run.md`.
 > Örneklerdeki adlar demodur: servis `ZXX001_UI_ORDER_O2`, app ID `com.example.<alan>.<uygulama>`, sistem
 > `<SAP_HOST>:<PORT>`, client `<CLIENT>`, UI5 sürümü `<UI5_VERSION>` (= backend'in UI5 sürümü, **ölçülür** — §7.1).
-> **Yeni uygulama şablondan başlar:** `templates/ui5-freestyle/` (ortak gövde + 1.71 / 1.120 sürüm parçası; README
-> §1 kopyalama sırası). Bu dosya şablonun dayandığı kuralları anlatır.
+> **Yeni uygulama şablondan başlar:** `templates/ui5-freestyle/` (README §1 adım 0: **rapor ekranı + backend ≥ 1.120 →
+> `app/` = ortak kütüphane tüketicisi** (`ortak-kutuphane.md`); aksi hâlde `app-bagimsiz/` + 1.71 / 1.120 sürüm parçası).
+> Bu dosya şablonun dayandığı kuralları anlatır.
 
 ---
 
@@ -226,7 +227,7 @@ curl -s "$B/sap/ui/core/themes/base/library.css"        | md5sum
 |---|---|---|---|
 | `sap.m.IllustratedMessage` (boş durum) | 1.98 | **Grid:** `noData` içinde `VBox` { `Text` + CTA `Button` } (`noData` tek kontrol alır). **`sap.m.Table`/`List` < 1.101:** `noData` aggregation'ı yok ⇒ tablonun yanında görünürlüğü "satır yok"a bağlı `VBox` { `Text` + `Button` } (1.98–1.100: o dış kontrol `IllustratedMessage`). CTA'lı boş durum ilkesi aynen geçerli | `SurumParca.bosDurum` |
 | `sap.m.ListBase` `noData` aggregation'ı | 1.101 | `noDataText` + yukarıdaki dış `VBox` | — |
-| `sap.ui.table.rowmodes.Auto` (`rowMode`) | 1.119 | `visibleRowCountMode="Auto"` + `minAutoRowCount` (≥ 1.119'da deprecated ⇒ orada KULLANILMAZ) | `SurumParca.satirModu` |
+| `sap.ui.table.rowmodes.Auto` (`rowMode`) | 1.119 | `visibleRowCountMode="Auto"` + `minAutoRowCount` (≥ 1.119'da deprecated ⇒ **toplamsız** grid'de orada KULLANILMAZ). **İstisna — Toplam'lı grid** (ortak kütüphane `ToplamYoneticisi`): `visibleRowCountMode="Auto"` + `minAutoRowCount`, `rowMode` DEĞİL — 1.120.23'te `rowMode` genel toplam satırının `fixedBottomRowCount` sabitlemesini yok sayar (`ortak-kutuphane.md` §0 madde 5) | `SurumParca.satirModu` |
 | `sap.m.Avatar` | 1.73 | `sap.f.Avatar` ya da başlıkta ikon | — |
 | `sap.ui.core.IAsyncContentCreation` | 1.89 | arayüz bildirilmez; manifest `rootView.async` + `routing.config.async` (eşdeğerlik ÖLÇÜLMEDİ) | `SurumParca.bilesenArayuzleri` |
 | `sap.m.VariantManagement` | 1.103 | kullanılmaz — varyant `TablePersonalizer`'ın servis-tabanlı varyantı | — |

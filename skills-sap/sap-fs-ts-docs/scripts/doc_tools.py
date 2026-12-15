@@ -36,7 +36,8 @@ SCOPE = ("KAPSAM (SCOPE): doc_tools — Mermaid blok/dosya render ve Marp derlem
          "bulunabilirliği, render çıkış kodu ve çıktı dosyasının varlığı. Bakılmayanlar: diyagramın içerik "
          "doğruluğu, görsel okunabilirlik, slayt içeriği.")
 
-MMDC_INSTALL = "npm i -g @mermaid-js/mermaid-cli"
+# Sürüm pinli: pinsiz kurulum 12.x hattını getirir; render reçetesi yalnız 11 hattında ölçüldü.
+MMDC_INSTALL = "npm i -g @mermaid-js/mermaid-cli@11.17.1"
 MARP_INSTALL = "npm i -g @marp-team/marp-cli"
 
 _NPM_BIN = os.path.join(os.environ.get("APPDATA", ""), "npm") if os.environ.get("APPDATA") else ""

@@ -12,6 +12,10 @@ type: project
 
 ## Aktif işler
 <!-- - <iş> — durum: <…> · sonraki adım: <…> · ayrıntı: <devir notu / paket SESSION_NOTES / SPEC> -->
+<!-- Başkasının dönüşünü bekleyen kalemde durum: `bekliyor (<kim>: <ne>)`, ör. `durum: bekliyor (kullanıcı: test sonucu)`
+     ya da `durum: bekliyor (müşteri: onay)`; `<kim>` alanına parantez ve iki nokta yazma (etiket tanınmaz).
+     `%basla` bu etiketi "Bekleyen" kovasına koyar; etiketsiz kalem "Bizde" sayılır ya da metninden sınıflanır.
+     Bir olay olmadan başlanamayan iş buraya değil "Ertelenmiş tetikler"e yazılır. -->
 
 ## Ertelenmiş tetikler
 <!-- - <tetik: hangi olay ya da iş türü gelince> → <yapılacak iş> (kaynak: <…>, <YYYY-AA-GG>) -->

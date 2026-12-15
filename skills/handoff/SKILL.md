@@ -1,6 +1,9 @@
 ---
 name: handoff
-description: Use when a large chunk of work is finished, the topic changes, the conversation has become long, before ending a session, or when the user says "devir notu", "handoff", "yeni oturuma geçelim", "kaldığımız yeri yaz", "devam".
+description: >
+  Use when a large chunk of work is finished, the topic changes, the conversation has become long, before
+  ending a session, or when the user says "devir notu", "handoff", "yeni oturuma geçelim", "kaldığımız yeri
+  yaz", "devam".
 ---
 
 # Oturum devir notu
@@ -8,6 +11,8 @@ description: Use when a large chunk of work is finished, the topic changes, the 
 ## When to use this skill
 - Uzun oturumda bağlam şiştiğinde (otomatik özetleme ayrıntı kaybettirir) ya da iş dilimi bittiğinde.
 - Kullanıcı yeni oturumda "devam" / "kaldığımız yerden" dediğinde: önce proje hafızası indeksindeki devir notunu `view` ile oku.
+- Yeni oturumun açılışı (`%basla`) devir notlarını oturum özetinden listeler ve "Nerede kaldık" satırına koyar; notun
+  **Durum** ve **Sonraki ilk adım** alanları o satırın kaynağıdır — bu yüzden kısa ve güncel tutulur.
 
 ## How to use this skill
 1. **Dosya:** proje kökünde `.axet-code/memory/project_devir-<kisa-konu>.md` (aynı konuda eski not varsa onu güncelle — aynı iş için ikinci devir notu açma).

@@ -65,8 +65,10 @@ FULL_LABELS = ("    <REPTEXT>Demo</REPTEXT>\n    <SCRTEXT_S>Demo</SCRTEXT_S>\n"
 ABAP_OK = "CLASS zcl_demo DEFINITION.\nENDCLASS.\nCLASS zcl_demo IMPLEMENTATION.\nENDCLASS.\n"
 
 
-def run(*args, script: Path = SCRIPT):
+def run(*args, script: Path = SCRIPT, env_extra: dict | None = None):
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+    env.pop("AXET_SAP_PROJECT_DIR", None)   # Z229: ad politikasının proje kökü testte açıkça verilir
+    env.update(env_extra or {})
     p = subprocess.run([sys.executable, str(script)] + [str(a) for a in args], capture_output=True, text=True,
                        encoding="utf-8", stdin=subprocess.DEVNULL, env=env, timeout=120)
     return p.returncode, p.stdout, p.stderr
@@ -111,7 +113,10 @@ class Base(unittest.TestCase):
         p.write_bytes(text.replace("\n", newline).encode("utf-8"))
 
     def check(self, *args):
-        rc, out, err = run("check", "--root", self.ws, "--project-dir", self.project, "--json", *args)
+        # Z229: ad politikası proje kökünü env'den (yoksa cwd'den) çözer ve `--project-dir` ondan farklıysa namespace
+        # kabulünü KAPATIR ⇒ test kökü açıkça verilir (çalışma dizinindeki olası `.conn_adt` sonucu değiştirmesin).
+        rc, out, err = run("check", "--root", self.ws, "--project-dir", self.project, "--json", *args,
+                           env_extra={"AXET_SAP_PROJECT_DIR": str(self.project)})
         self.assertIn(rc, (0, 2), err)
         data = json.loads(out)
         return rc, data, {f["code"] for f in data["findings"] if f["level"] == "FAIL"}, \
@@ -191,14 +196,137 @@ class RuleTests(Base):
         self.write("src/mara.tabl.xml", "<abapGit><DD02V><DDTEXT>x</DDTEXT></DD02V></abapGit>\n")
         self.assertIn("ADR_0005_A", self.check("--files", "src/mara.tabl.xml")[2])
 
+    def declare_namespaces(self, *namespaces: str, conn: bool = True) -> None:
+        (self.project / "sap-project.json").write_text(
+            json.dumps({"master_language": "TR", "customer_namespaces": list(namespaces)}), encoding="utf-8")
+        if conn:
+            (self.project / ".conn_adt").write_text("", encoding="utf-8")
+
+    def a_fail_messages(self, *files: str) -> list[str]:
+        _, data, _, _ = self.check("--files", *files)
+        return [f["message"] for f in data["findings"] if f["code"] == "ADR_0005_A"]
+
+    @staticmethod
+    def denied_objects(msgs: list[str]) -> set[str]:
+        """FAIL mesajındaki nesne adları (aynı nesnenin kardeş dosyası da seçime eklenir → nesne başına tekilleşir)."""
+        return {m.split(" ", 1)[0] for m in msgs}
+
     def test_customer_namespaces_and_lock_object_allowed(self):
-        self.write("src/#zns#cl_x.clas.abap", ABAP_OK)
-        self.write("src/#zns#cl_x.clas.xml", CLAS_XML.format(name="/ZNS/CL_X", lang="T", descript="x"))
+        """Z229: namespace kararı foundation `ad_politikasi`'ndan — bildirilmiş `/NSPC/` (XML `#ns#` ve JSON `(ns)`)
+        ve EZ kilit nesnesi kabul; bildirilmemiş SAP namespace'i RED."""
+        self.declare_namespaces("/NSPC/")
+        self.write("src/#nspc#cl_x.clas.abap", ABAP_OK)
+        self.write("src/#nspc#cl_x.clas.xml", CLAS_XML.format(name="/NSPC/CL_X", lang="T", descript="x"))
+        self.write("src/(nspc)demo.intf.json", "{}\n")
         self.write("src/ezdemo_lock.enqu.xml", "<abapGit><DD25V><DDTEXT>Kilit</DDTEXT></DD25V></abapGit>\n")
         self.write("src/#sapns#cl_y.clas.xml", CLAS_XML.format(name="/SAPNS/CL_Y", lang="T", descript="y"))
-        _, data, fails, _ = self.check("--files", "src/#zns#cl_x.clas.abap", "src/ezdemo_lock.enqu.xml")
-        self.assertNotIn("ADR_0005_A", fails)
-        self.assertIn("ADR_0005_A", self.check("--files", "src/#sapns#cl_y.clas.xml")[2])
+        self.assertEqual(self.a_fail_messages("src/#nspc#cl_x.clas.abap", "src/(nspc)demo.intf.json",
+                                              "src/ezdemo_lock.enqu.xml"), [])
+        msgs = self.a_fail_messages("src/#sapns#cl_y.clas.xml")
+        self.assertEqual(self.denied_objects(msgs), {"/SAPNS/CL_Y"}, msgs)
+        self.assertTrue(all("bildirilmemiş" in m for m in msgs), msgs)
+
+    def test_undeclared_z_namespace_is_denied(self):
+        """Z229 DAVRANIŞ DEĞİŞİKLİĞİ: eski kod namespace'in ilk harfine bakıyordu (`/ZNS/` Z ile başlıyor → kabul;
+        fail-open). Namespace müşteriye ait olduğunu `customer_namespaces` bildirimi söyler, harfi değil."""
+        self.declare_namespaces("/NSPC/")
+        self.write("src/#zns#cl_x.clas.abap", ABAP_OK)
+        self.write("src/#zns#cl_x.clas.xml", CLAS_XML.format(name="/ZNS/CL_X", lang="T", descript="x"))
+        msgs = self.a_fail_messages("src/#zns#cl_x.clas.abap")
+        self.assertEqual(self.denied_objects(msgs), {"/ZNS/CL_X"}, msgs)
+        self.assertTrue(all("bildirilmemiş" in m for m in msgs), msgs)
+
+    def test_namespace_without_connection_file_declaration_suffices(self):
+        """Z257 (kullanıcı kararı 2026-12-15 "bildirim yeterli"): bağlantısız (`.conn_adt` yok) projede
+        `sap-project.json` bildirimi yeterli → bildirilmiş `/NSPC/` KABUL; bildirilmemiş `/ZNS/` (Z229) RED."""
+        self.declare_namespaces("/NSPC/", conn=False)
+        self.write("src/#nspc#cl_x.clas.abap", ABAP_OK)
+        self.write("src/#nspc#cl_x.clas.xml", CLAS_XML.format(name="/NSPC/CL_X", lang="T", descript="x"))
+        self.write("src/#zns#cl_x.clas.abap", ABAP_OK)
+        self.write("src/#zns#cl_x.clas.xml", CLAS_XML.format(name="/ZNS/CL_X", lang="T", descript="x"))
+        self.write("src/zcl_demo.clas.abap", ABAP_OK + "* değişti\n")
+        self.assertFalse((self.project / ".conn_adt").exists())
+        msgs = self.a_fail_messages("src/#nspc#cl_x.clas.abap", "src/#zns#cl_x.clas.abap", "src/zcl_demo.clas.abap")
+        self.assertEqual(self.denied_objects(msgs), {"/ZNS/CL_X"}, msgs)
+        self.assertTrue(all("bildirilmemiş" in m for m in msgs), msgs)
+
+    def test_namespace_without_connection_file_and_declaration_is_denied(self):
+        """Z257 kontrol grubu: bağlantısız + bildirim YOK → namespace RED (davranış değişmedi); Z/Y etkilenmez."""
+        (self.project / "sap-project.json").write_text(json.dumps({"master_language": "TR"}), encoding="utf-8")
+        self.write("src/#nspc#cl_x.clas.abap", ABAP_OK)
+        self.write("src/#nspc#cl_x.clas.xml", CLAS_XML.format(name="/NSPC/CL_X", lang="T", descript="x"))
+        self.write("src/zcl_demo.clas.abap", ABAP_OK + "* değişti\n")
+        self.assertFalse((self.project / ".conn_adt").exists())
+        msgs = self.a_fail_messages("src/#nspc#cl_x.clas.abap", "src/zcl_demo.clas.abap")
+        self.assertEqual(self.denied_objects(msgs), {"/NSPC/CL_X"}, msgs)
+        self.assertTrue(all("bildirilmemiş" in m for m in msgs), msgs)
+
+    def _two_projects_check(self, *extra: str, env_project: Path) -> list[str]:
+        """A = self.project (`/NSA/` bildirili), B = başka proje (`/NSB/` bildirili); ikisi de bağlantısız. Çalışma
+        alanında iki namespace'li nesne var; `check` env'i B'yi gösterirken koşar."""
+        self.declare_namespaces("/NSA/", conn=False)
+        b = self.d / "B"
+        b.mkdir(exist_ok=True)
+        (b / "sap-project.json").write_text(
+            json.dumps({"master_language": "TR", "customer_namespaces": ["/NSB/"]}), encoding="utf-8")
+        for ns in ("nsa", "nsb"):
+            self.write(f"src/#{ns}#cl_x.clas.abap", ABAP_OK)
+            self.write(f"src/#{ns}#cl_x.clas.xml", CLAS_XML.format(name=f"/{ns.upper()}/CL_X", lang="T", descript="x"))
+        rc, out, err = run("check", "--root", self.ws, "--json", "--files", "src/#nsa#cl_x.clas.abap",
+                           "src/#nsb#cl_x.clas.abap", *extra, env_extra={"AXET_SAP_PROJECT_DIR": str(env_project)})
+        self.assertIn(rc, (0, 2), err)
+        return [f["message"] for f in json.loads(out)["findings"] if f["code"] == "ADR_0005_A"]
+
+    def test_project_dir_overrides_env_project(self):
+        """N2b (inceleme E2): `--project-dir A` verilir, env başka projeyi (B) gösterir → karar A'nın bildirimiyle:
+        `/NSA/` KABUL, `/NSB/` RED (bildirilmemiş). Eskiden verilen kök env kökünden ayrıştığı için A'nın kendi
+        namespace'i de RED alıyordu ('farklı — KAPALI')."""
+        msgs = self._two_projects_check("--project-dir", self.project, env_project=self.d / "B")
+        self.assertEqual(self.denied_objects(msgs), {"/NSB/CL_X"}, msgs)
+        self.assertTrue(all("bildirilmemiş" in m for m in msgs), msgs)
+
+    def test_without_project_dir_running_project_declaration_applies(self):
+        """N2b (inceleme Ö1/E5): `--project-dir` verilmezse karar komutun koştuğu projenin (env → cwd) bildirimiyle
+        verilir — burada B: `/NSB/` KABUL, `/NSA/` RED. Bu yüzden başka projenin çalışma alanı denetlenirken
+        `--project-dir` verilmelidir (SKILL.md §Rules A)."""
+        msgs = self._two_projects_check(env_project=self.d / "B")
+        self.assertEqual(self.denied_objects(msgs), {"/NSA/CL_X"}, msgs)
+
+    def test_namespace_body_must_be_valid(self):
+        """Bildirilmiş namespace'te de gövde A-Z 0-9 _ olmalı (`musteri_adi_mi`)."""
+        self.declare_namespaces("/NSPC/")
+        self.write("src/#nspc#cl-x.clas.xml", CLAS_XML.format(name="/NSPC/CL-X", lang="T", descript="x"))
+        self.assertEqual(self.denied_objects(self.a_fail_messages("src/#nspc#cl-x.clas.xml")), {"/NSPC/CL-X"})
+
+    def test_non_ascii_name_denied_before_upper(self):
+        """F2: `.upper()` ASCII dışı harfi başka bir ASCII ada çevirir (`ß`→`SS`, `ﬁ`→`FI`, `ſ`→`S`, `ı`→`I`); ad
+        büyütülmeden önce denetlenir ⇒ RED. KONTROL GRUBU: ASCII Z/Y ve bildirilmiş `#nspc#` adı aynen KABUL."""
+        self.declare_namespaces("/NSPC/")
+        dort = ["src/zcl_\u00df.clas.abap", "src/zcl_\ufb01x.clas.abap", "src/#n\u017fpc#cl_x.clas.abap",
+                "src/zcl_\u0131x.clas.abap"]
+        kontrol = ["src/zcl_ascii.clas.abap", "src/#nspc#cl_x.clas.abap"]
+        for rel in dort + kontrol:
+            self.write(rel, ABAP_OK + "* değişti\n")
+        _, data, _, _ = self.check("--files", *dort, *kontrol)
+        reddedilen = {f["file"] for f in data["findings"] if f["code"] == "ADR_0005_A"}
+        self.assertEqual(reddedilen, set(dort), data["findings"])
+        mesaj = [f["message"] for f in data["findings"] if f["code"] == "ADR_0005_A"]
+        self.assertTrue(all("ASCII dışı" in m for m in mesaj), mesaj)
+
+    def test_policy_unavailable_namespace_fail_closed(self):
+        """Foundation yoksa (kopya betik): Z/Y yerel desenle sürer, namespace'li nesne RED."""
+        fake = self.d / "kopya_ns" / "skills-sap" / "sap-abapgit-delivery" / "scripts" / "abapgit_zip.py"
+        fake.parent.mkdir(parents=True)
+        shutil.copy(SCRIPT, fake)
+        self.declare_namespaces("/NSPC/")
+        self.write("src/#nspc#cl_x.clas.xml", CLAS_XML.format(name="/NSPC/CL_X", lang="T", descript="x"))
+        self.write("src/zdemo_dtel.dtel.xml", DTEL_XML.format(labels=FULL_LABELS).replace("Demo alanı<", "Demo 2<"))
+        rc, out, err = run("check", "--root", self.ws, "--files", "src/#nspc#cl_x.clas.xml", "src/zdemo_dtel.dtel.xml",
+                           "--project-dir", self.project, "--json", script=fake,
+                           env_extra={"AXET_SAP_PROJECT_DIR": str(self.project)})
+        a = [f for f in json.loads(out)["findings"] if f["code"] == "ADR_0005_A"]
+        self.assertEqual([f["file"] for f in a], ["src/#nspc#cl_x.clas.xml"], (out, err))
+        self.assertIn("ad politikası", a[0]["message"])
 
     def test_package_definition_C(self):
         self.write("src/package.devc.xml", "<abapGit><DEVC><CTEXT>Paket</CTEXT></DEVC></abapGit>\n")

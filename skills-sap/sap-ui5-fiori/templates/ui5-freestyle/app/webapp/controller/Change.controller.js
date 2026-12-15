@@ -95,8 +95,8 @@ sap.ui.define([
 
     onCancel: function () { this.onNavBack(); },
 
-    // Gönderilecek alanlar. Tarih alanı (ad "Date" ile biter): boş → null (§1.1 S7) · Date → takvim gününün UTC gece
-    // yarısı (BaseController.utcGun → util/Tarih, FE-45). İki giriş de doğru güne gider: kullanıcının seçtiği gün
+    // Gönderilecek alanlar. Tarih alanı (ad "Date" ile biter): boş → null (references/freestyle-odata-v2.md §1.1 S7) · Date → takvim gününün UTC gece
+    // yarısı (BaseController.utcGun → kütüphane util/Tarih, FE-45). İki giriş de doğru güne gider: kullanıcının seçtiği gün
     // (YEREL gece yarısı — olduğu gibi gönderilirse UTC'nin doğusunda bir önceki gün KALICI yazılır) ve backend'den
     // okunup DEĞİŞTİRİLMEDEN geri gönderilen değer (zaten UTC gece yarısı — yerel parçalarla çevrilirse UTC'nin
     // batısında bir önceki gün yazılır; utcGun bu değeri UTC parçalarıyla korur).

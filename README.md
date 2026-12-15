@@ -5,7 +5,7 @@ kurulum araçları. Repo makinede **bir kez** klonlanır; kurulum aracı kullan�
 bu klasöre bağlar. Güncelleme klona tek komutla (`%guncelle`) iner ve klonu okuyan tüm projelere yansır; projelerdeki
 şablon kopyaları (`AGENTS.md`, `.githooks`, denylist …) `%guncelle-proje` ile getirilir.
 
-> Sürüm: v0.5.24 · Sürüm notları: `CHANGELOG.md` · Ölçüldüğü aXet.code sürümü: 1.3.0 · Lisans: [MIT + ek koşullar](#lisans)
+> Sürüm: v0.5.25 · Sürüm notları: `CHANGELOG.md` · Ölçüldüğü aXet.code sürümü: 1.3.0 · Lisans: [MIT + ek koşullar](#lisans)
 
 ## Ne sağlar
 
@@ -140,6 +140,9 @@ paketlerini denetleyip eksikse kurar ve tarayıcı testini hazırlar. Yeni kural
 oturumunda yüklenir. Projelerin için ayrıca `%guncelle-proje`. Akış bitince geçici güncelleme dizininin
 (`axet_guncelle_…`) silinip silinmeyeceği bir kez sorulur; onaylarsan yalnız o dizin silinir. Uygulanmış ama kapanmamış
 bir güncelleme varken sorulmaz: dizin geri alma ve kapanış için tutulur, yolu söylenir.
+Akış yarıda kesilirse (bağlantı hatası, oturum kapandı) "devam et" demen yeter: akış kaldığı adımdan sürer,
+yapılmış seçimleri yeniden sormaz ve ikinci bir geri dönüş noktası atmaz. Kapanış, gereken kurulum adımını kendisi koşar
+ve aXet'i kapatıp açman gerekiyorsa bunu tek satırla söyler.
 
 Güncelleme uzun test takımı **koşmaz**; yalnız bir dakikayı geçmeyen hızlı kontrolleri koşar. Klonunda yerel
 değişiklik varsa yayının CI sonucu o ağaca kefil olamaz: koşulmayan takımlar **test borcu** olarak kaydedilir,
@@ -149,13 +152,19 @@ kapanış `KAPANDI — test borcu var: %testler` der ve `doctor` borç sürdük�
 ## Günlük kullanım
 - **Her yeni aXet oturumunu `%basla` ile aç.** Model oturum özetini (`scripts/session_brief.py`) taze çalıştırır,
   kimlik satırını ve özeti yazar (dal ve değişiklikler, template güncelliği, doctor uyarıları, SAP profili, aktif
-  paketin son kaydı, iş listesi, devir notları), sonra hangi işle devam edileceğini sorar. Açılış kendiliğinden
+  paketin son kaydı, iş listesi, devir notları). Ardından **önceki gün sonunun izini** (push'lanmamış dal ya da commit,
+  birleşmemiş dal, hiç commit'lenmemiş iş listesi) raporun ilk maddesi yapar, açık işleri üç kovada (bizde · bekleyen ·
+  tetik) gösterir (iş listesinde `durum: bekliyor (<kim>: <ne>)` etiketli kalem Bekleyen kovasına düşer), tek bir sonraki adım önerir, kısa bir kapanış tablosu yazar ve sen seçene kadar işe başlamaz.
+  Oturum ortasında `%basla` ("nerede kaldık") özeti taze koşup raporu yeniler. Açılış kendiliğinden
   tetiklenmez: aXet'te hook yok ve model, ilk mesaj bir emir ya da başka bir `%skill` olunca açılışı atlayabiliyor
   (ölçüldü). Özet `.axet-code/acilis-brief.md`'ye de yazılır (git'e girmez) ve her oturumda bağlama girer; `%basla`
   ile açmadığın oturumda model en fazla bu son özeti üretim saatiyle görür
 - `%yeni-proje` — yeni projeyi sorarak kur
 - `%gun-sonu` — kaldığın yeri yaz (SESSION_NOTES, iş listesi, devir notu), çalışma dalını commit + push et
-  (projenin uzak deposu yoksa push yapılmaz)
+  (projenin uzak deposu yoksa push yapılmaz). Prosedürdür: adım atlanmaz (gereksiz adım `gerekmedi — <neden>`), iş
+  listesindeki her kalem için karar verilir ve **önce → sonra tablosu** gösterilir, geçici dosyalar commit'e alınmaz;
+  `.tmp/`'deki 7 günden eski geçici girdiler listelenir ve sorulur, yalnız "Sil" cevabında `gecici_temizlik.py --sil`
+  ile silinir (plan dışı ya da `.tmp` dışı hiçbir şey silinmez); gün **kapanış tablosuyla** biter
 - İş listesi: `.axet-code/memory/project_is-listesi.md` (açık maddenin tek yeri)
 - `%recall` — işe başlarken ekip/proje hafızası ve skill'lerde ilgili kayıtları ara
 - `%skill-audit` — dışarıdan skill/script almadan ya da tanımadığın projede çalışmadan önce inceleme
@@ -244,6 +253,7 @@ config/          install.py'nin birleştirdiği izin kuralları
 scripts/         install.py · doctor.py · session_brief.py · guncelle.py · testler.py · guncelle_proje.py · yeni_proje.py
                  new_project.py · new_package.py · conn_sablon.py · tarayici_hazirla.py · sap_stamp.py
                  project_precommit.py · check_package_naming.py · behavior_manifest.py · merge_pr.py · ajan_kurulum.py
+                 pdf_metin.py (PDF → UTF-8 metin; pdftotext'i Git for Windows kökünde de bulur)
 tests/           template script'lerinin testleri: python tests\run_tests.py (skill testleri skill klasöründe)
 docs/            onboarding.md (kurulum ve sorun giderme) · izin-kurallari.md · sap-api-policy.md
 .github/         CI iş akışı + hata/öneri bildirim formu

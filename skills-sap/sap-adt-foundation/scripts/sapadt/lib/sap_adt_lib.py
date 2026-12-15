@@ -4522,7 +4522,9 @@ class SAPADTClient:
         object_type = self._extract_object_type(object_url)
         parent_uri = self._extract_parent_uri(object_url)
 
-        # Build activation request for pre-audit (syntax check only)
+        # Build activation request (preauditRequested=true, but the server does NOT honour it as
+        # check-only: a clean inactive version IS ACTIVATED). Earlier comment said "syntax check
+        # only" -- that was WRONG (measured 2026-07-31, inactive 1->0).
         activation_body = f'''<?xml version="1.0" encoding="UTF-8"?>
 <adtcore:objectReferences xmlns:adtcore="http://www.sap.com/adt/core">
   <adtcore:objectReference adtcore:uri="{object_url}" adtcore:type="{object_type}" adtcore:name="{object_name}" adtcore:parentUri="{parent_uri}"/>
@@ -5221,9 +5223,12 @@ class SAPADTClient:
         include. A single push that adds a new method declaration can spawn
         2–3 ghost transports this way.
 
-        This call adds an R3TR <type> <name> catch-all entry so CTS attributes
-        every subsequent include change to the caller's transport. Idempotent —
-        SAP accepts a duplicate add as a no-op.
+        This call ASKS SAP to add an R3TR <type> <name> catch-all entry so CTS
+        attributes every subsequent include change to the caller's transport.
+        HTTP 2xx (200/201/204) = the request was ACCEPTED; whether the E071 entry was created is
+        NOT measured here. The earlier text "Idempotent — SAP accepts a duplicate
+        add as a no-op" was an unmeasured claim and is withdrawn: a case was
+        measured where a 2xx answer left no E071 entry at all.
 
         Tries multiple REST endpoint patterns because SAP ADT doesn't document
         this operation consistently across NetWeaver / S/4HANA versions. Returns
@@ -5238,7 +5243,9 @@ class SAPADTClient:
 
         Returns:
             dict with keys:
-                registered (bool): True if R3TR entry was added (or already present)
+                registered (bool): True = SAP POST'u 2xx ile KABUL etti. E071 OKUNMAZ ⇒
+                    kaydin olustugunu KANITLAMAZ (2xx'e ragmen E071'de kayit olusmayan
+                    vaka olculdu). Cagiran bunu "kayitli" diye basmaz; SE09/E071 ile bakar.
                 method (str|None): REST path that succeeded
                 status_code (int): HTTP status from the last attempt
                 error (str): Error text on failure
@@ -5274,11 +5281,12 @@ class SAPADTClient:
             '</tm:root>'
         )
 
-        # Verified endpoint (live-tested on INDEX S/4HANA 2026-04-15):
+        # Verified endpoint (live-tested on an S/4HANA system 2026-04-15):
         #   POST /sap/bc/adt/cts/transportrequests/<TRKORR>
         #   Content-Type: application/xml
         #   Body: <tm:root><tm:request tm:number><tm:object tm:pgmid tm:type tm:name/>
-        # Returns 200 on success. Creates an R3TR CLAS entry in the transport's task.
+        # 2xx (200/201/204) = istek kabul edildi; E071 kaydi OLCULMEDI. Eski "200 on success.
+        # Creates an R3TR CLAS entry" metni yanlisti: 2xx'e ragmen kayit olusmayan vaka olculdu.
         target_url = f'{self.url}/sap/bc/adt/cts/transportrequests/{trkorr}'
 
         # Context-scoped CSRF prefetch (critical).
@@ -5542,8 +5550,9 @@ class SAPADTClient:
 
     # NOTE: The old syntax_check() method has been removed because the SAP ADT
     # source endpoint does not support POST for syntax checking (returns 405).
-    # Use syntax_check_via_activation() instead, which uses the activation
-    # endpoint in pre-audit mode to perform syntax checks.
+    # syntax_check_via_activation() uses the activation endpoint (preauditRequested=true);
+    # it is NOT check-only -- a clean inactive version is ACTIVATED (measured 2026-07-31).
+    # Read-only syntax check = checkruns endpoint (`adt_syntax_check` tool).
 
     def get_object_structure(self, object_url, version='active'):
         """Get object structure and metadata"""

@@ -22,7 +22,10 @@
 4. Her sayısal/tarih OData binding'ine **OData tipi** (§5.1); CHAR1 bayrak → CheckBox deseni (§5.2).
 5. **Value-help** için tek yardımcı (§3); ad alanı (`<X>Name`) backend'de expose edilir. Ortak mı yerel VH mi →
    kullanıcıya sor (`%sap-rap` → `references/value-help.md`).
-6. **Liste ekranı = grid + ALV paritesi** (`list-grid-alv.md`), kullanıcı istemese de.
+6. **Liste ekranı = grid + ALV paritesi** (`list-grid-alv.md`), kullanıcı istemese de. **Rapor ekranı + backend ≥ 1.120:** util
+   kopyalanmaz, projenin ortak kütüphanesi bağlanır (`ortak-kutuphane.md` §0; kütüphane yoksa önce kurulur) — tutar/miktar
+   kolonu varsa toplam yöntem A, seçim ekranında seçim varyantı; kütüphanesiz gövdede (< 1.120 / işlem ekranı) şablon
+   `app-bagimsiz/`'den kopyalanır.
 7. Her alan adı / navigation adı / function import adı **canlı `$metadata`**'dan (§8). Tahmin yok.
 8. Zararsız konsol gürültüsü kovalanmaz (`runtime-verification.md` §5).
 
@@ -469,9 +472,9 @@ python <TEMPLATE>/skills-sap/sap-ui5-fiori/scripts/check_ui_odata_refs.py --app 
 - aXet CLI'sinde `$metadata` okuma aracı yoktur; ikinci bir bağlantı yolu kurulmaması için script ağa çıkmaz.
 - **Namespace'li servis** (`/sap/opu/odata/<ns>/<AD>/`) servis adı `/NS/<AD>` olarak çözülür
   (`--metadata-for /NSPC/ZCA000_VH_O2=<vh.xml>`). Ana servis otomatik seçiminde namespace'li aday yalnız projede bildirilmiş
-  müşteri namespace'iyse kabul edilir (`--project-dir <proje_kökü>` → `sap-project.json` `customer_namespaces`, kökte
-  `.conn_adt` şart); bildirilmemiş namespace'te ana servis seçilmez → çıkış 2 "servis adı çözülemedi" (`--metadata`'yı
-  açıkça ver).
+  müşteri namespace'iyse kabul edilir (`--project-dir <proje_kökü>` → `sap-project.json` `customer_namespaces`;
+  `.conn_adt` gerekmez; `--project-dir` verilmezse çalışma dizininin projesi); bildirilmemiş namespace'te ana servis
+  seçilmez → çıkış 2 "servis adı çözülemedi" (`--metadata`'yı açıkça ver).
 
 ### 8.1 Kopya UI'ı yeni servise taşırken (ör. SEGW → RAP) görülen tuzaklar
 | Tuzak | Belirti | Çözüm |

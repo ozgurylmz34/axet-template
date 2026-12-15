@@ -47,7 +47,7 @@ penceresi yalnız "rg yok (isteğe bağlı)" diye bilgi verir ve devam eder; kur
 1. [`aXet-Kur.cmd`](../aXet-Kur.cmd) dosyasını (template deposunun kökünde; açılan sayfada **Download raw file**) indir
    ya da ekibinden al ve **çift tıkla**. Windows "internetten geldi" uyarısı verirse **Daha fazla bilgi → Yine de
    çalıştır**.
-2. Soruları cevapla: git adın ve e-postan (tanımlıysa yalnız "doğru mu?"). Sorular iş başlamadan, tek seferde sorulur.
+2. Soruları cevapla: git adın ve e-postan (tanımlıysa yalnız "doğru mu?"). Sorular iş başlamadan sorulur (bağımsızlar bir arada, birbirine bağlı olanlar sırayla).
 3. Eksik program varsa pencere durur ve **tek bir liste** verir ("Şirket portalından şunları kur…"). Listedekileri
    portaldan kur, pencereyi kapat ve dosyaya **tekrar çift tıkla**. Portaldan yeni kurduğun program aynı çift
    tıklamada görünür (kurulum aracı PATH'i kayıttan tazeler).
@@ -177,9 +177,13 @@ SAP GUI otomasyonu gerekiyorsa model script'i yazar, **sen** çalıştırırsın
 
 ## 4. Günlük kullanım
 
-- **Açılış:** her oturumu `%basla` ile aç (kendiliğinden tetiklenmez); model oturum özetini taze çalıştırır, eksik iş
-  ve devir notları oradan gelir.
-- **Gün sonu:** `%gun-sonu` · devir notu `%handoff` · iş listesi `.axet-code/memory/project_is-listesi.md`.
+- **Açılış:** her oturumu `%basla` ile aç (kendiliğinden tetiklenmez); model oturum özetini taze çalıştırır, önceki
+  gün sonunda kalan eksikleri (push'suz ya da birleşmemiş iş) ilk madde yapar, açık işleri üç kovada gösterir (iş
+  listesinde `durum: bekliyor (<kim>: <ne>)` etiketli kalem Bekleyen kovasına düşer), bir
+  sonraki adımı önerir ve sen seçene kadar işe başlamaz.
+- **Gün sonu:** `%gun-sonu` (adım atlanmaz; iş listesi için önce → sonra tablosu, `.tmp/`'deki 7 günden eski geçici girdiler
+  sorularak silinir, sonunda kapanış tablosu) · devir
+  notu `%handoff` · iş listesi `.axet-code/memory/project_is-listesi.md`.
 - **Genel skill'ler:** `%yeni-proje` · `%recall` · `%remember` · `%verify-done` · `%explore` · `%code-review` ·
   `%diagnosing-bugs` (sebebi bilinmeyen hata, dump, yavaşlama) · `%commit-pr` · `%skill-audit` · `%write-skill` · `%hata-bildir` (aXet'e hata/öneri bildirimi; GitHub hesabı gerekmez).
 - **Ofis işleri:** `%office-excel` (profil, dönüştürme, karşılaştırma, rapor) · `%office-docs` (Markdown → Word/PDF,

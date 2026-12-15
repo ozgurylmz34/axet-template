@@ -16,8 +16,8 @@ bütçesi kullanıcının bir cümlede verebileceği bir bilgiye harcanıyordu.
   kullanıcının bilemeyeceği teknik değerler (tip kodu, tablo değeri, segment sayısı) → ÖLÇ.
 - Bu, TAHMİN YASAK kuralını gevşetmez: soru da bir kanıt kaynağıdır. Cevabı "kullanıcı beyanı" diye kaynağıyla yaz;
   sonradan çelişen bir ölçüm çıkarsa bunu not düş.
-- Soruyu çekirdek §3'teki gibi sor: tek seferde, bağlamıyla, önerinle (`ask_user`).
+- Soruyu çekirdek §3'teki biçimle sor: bağlamıyla, seçenekli, önerin ilk sırada (`ask_user`).
 Önceki kayıt: yok (aranan: `memory/`, `core/` — kullanıcıya sor, beyan, ölçüm yerine; yakın ama farklı:
 [[kararlari-once-topla]] kararların ne zaman toplanacağını söyler, bu kayıt bilginin ölçülmek yerine sorulmasını)
-Son-doğrulama: 2026-09-25 (ekip dersinden uyarlandı; aXet'te ayrıca ölçülmedi)
+Son-doğrulama: 2026-12-15 (soru biçimi atfı çekirdek §3'ün yeni metnine uyarlandı; aXet'te ayrıca ölçülmedi)
 Applies-to: tüm projeler — iş kuralı ya da kullanıcı denemesi sonucu içeren analiz işleri

@@ -8,7 +8,7 @@ MEMORY-ID: AXET-TEAM-MEMORY
 
 ## Çalışma dersleri (feedback)
 
-- [Kararları önce topla](feedback_kararlari-once-topla.md) — uzun işe/devre başlamadan kullanıcı kararlarının hepsi tek seferde; teknik kararı kendin ver
+- [Kararları önce topla](feedback_kararlari-once-topla.md) — uzun işe/devre başlamadan kullanıcı kararlarının hepsi işe başlamadan (soru biçimi: çekirdek §3); teknik kararı kendin ver
 - [Spec mutabakatı build'den önce](feedback_spec-mutabakat-once-build.md) — yeni program: ekran + fonksiyonel spec iste → sentezle → madde madde onay → sonra kod
 - [Deploy kullanıcı testinden sonra](feedback_deploy-kullanici-testi-sonrasi.md) — yerelde sun, kullanıcı OK demeden SAP/ortak sisteme deploy yok
 - [Yeni teknolojide önce araştır](feedback_yeni-teknoloji-once-arastir.md) — deneme-yanılma yerine kanıtlı yöntem; ilk SAP yazımından önce kural seti; çıktıyı say
@@ -61,6 +61,11 @@ MEMORY-ID: AXET-TEAM-MEMORY
 - [Aralıklı hata avına bütçe](feedback_aralikli-hata-avina-butce.md) — deneme/süre bütçesi + "son ölçüm kararı değiştirdi mi?"; değiştirmiyorsa kes, bilinen kısıt yaz
 - [İşaret önermeden önce ara](feedback_isaret-onermeden-once-prior-art.md) — kaynağa konacak yorum/pragma önerisi sınıf iddiasıdır; SAP gidiş-dönüşünde korunuyor mu, önce skill referansında ara
 - [Belge incelemesi iki tur](feedback_belge-incelemesi-iki-tur.md) — FS/TS'te kontrol listesi turu + ilk raporu görmeyen senaryo odaklı tur; "0 BLOCKER" ≠ tasarım doğru
+- [Kod yorumu kanıt değil, yürütme yolunu oku](feedback_kod-yorumu-kanit-degil.md) — "X'te Y olur" yazmadan/inceleme önerisini kabul etmeden girişten dala erken dönüşleri oku; bayat yorum ayrı kalem
+- [Görüş sorulunca kanıtlı öneri](feedback_fikir-sorulunca-kanitli-oneri.md) — kullanıcının beğenisinden bağımsız seçim + ölçümlü gerekçe + gerçek zaaf + karşı seçeneğin kazandığı koşul
+- [Belge durum turunda tüm statü ifadeleri](feedback_belge-durum-turunda-tum-statu-ifadeleri.md) — kapak satırı yetmez; gövde statü bloğu, sürüm satırı, başlık metinle aranır; betikte desen başına tam 1 eşleşme
+- [Commit öncesi index boş mu](feedback_commit-oncesi-index-bos-mu.md) — adıyla `git add` index'te önceden staged işi dışarıda bırakmaz; `git diff --cached --name-only` önce boş, sonra yalnız senin dosyaların
+- [Alt görev doğrulaması işe orantılı](feedback_alt-gorev-dogrulamasi-ise-orantili.md) — brif skill/rol kadansını gerekçesiz ağırlaştırmaz; ağır tur tek eksene daraltılır, süre baştan söylenir
 
 ## Referanslar (reference)
 

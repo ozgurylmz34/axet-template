@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Freestyle UI5 şablonu (`templates/ui5-freestyle/`) — kopya + sürüm parçası sözleşmesi (çevrimdışı, statik).
 
-Her sürüm (1.120 · 1.71) için `app/` geçici bir klasöre kopyalanır, `surum/<v>/webapp/` üstüne bindirilir ve kopya
+Her sürüm (1.120 · 1.71) için kütüphanesiz gövde `app-bagimsiz/` geçici bir klasöre kopyalanır, `surum/<v>/webapp/` üstüne bindirilir ve kopya
 üzerinde ölçülür (README §4 · §6):
   V1  skill'in statik kontrolleri kopyayı tarar (KAPSAM sayısı = kopyadaki dosya sayısı > 0) ve temiz der
   V2  ortak gövdede (parçanın GETİRMEDİĞİ dosyalar) sürüme bağlı API adı YOK (yorumlar hariç)
@@ -72,7 +72,7 @@ def parca_kumesi(surum: str) -> set[str]:
 
 def kur(kok: Path, surum: str) -> Path:
     hedef = kok / f"sablon_{surum.replace('.', '_')}"
-    shutil.copytree(SABLON / "app", hedef)
+    shutil.copytree(SABLON / "app-bagimsiz", hedef)
     shutil.copytree(SABLON / "surum" / surum / "webapp", hedef / "webapp", dirs_exist_ok=True)
     return hedef
 
@@ -138,10 +138,10 @@ class _SablonTaban(unittest.TestCase):
 
 class TestSablonYapisi(_SablonTaban):
     def test_V0_sablon_ve_parcalar_var(self):
-        eksik = [str(p) for p in [SABLON / "app" / "webapp" / "manifest.json", SABLON / "README.md"]
+        eksik = [str(p) for p in [SABLON / "app-bagimsiz" / "webapp" / "manifest.json", SABLON / "README.md"]
                  + [SABLON / "surum" / v / "webapp" / f for v in SURUMLER for f in ("index.html", "util/SurumParca.js")]
                  if not p.is_file()]
-        self.sonuc("şablon: app/ + iki sürüm parçası + README var", not eksik, eksik)
+        self.sonuc("şablon: app-bagimsiz/ + iki sürüm parçası + README var", not eksik, eksik)
 
     def test_V1_statik_kontroller_kopyayi_tarar_ve_temiz(self):
         sayicilar = {

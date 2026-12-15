@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Oturum açılış özeti — aXet'te SessionStart hook'u olmadığı için çekirdek §0 bunu ilk yanıttan önce bir kez çalıştırtır.
 
-Basar: git durum çapası (dal, son commit, değişen dosyalar, upstream ileri/geri) · template klonu güncel mi ·
+Basar: git durum çapası (dal, son commit, değişen dosyalar, upstream ileri/geri) · önceki gün sonunun izi (push'suz ya
+da birleşmemiş dal, iş listesinin son commit günü) · template klonu güncel mi ·
 hızlı sağlık (doctor statik kontrollerinin FAIL/WARN satırları) · aktif paket ve SESSION_NOTES son kaydı ·
 proje iş listesi (aktif işler + ertelenmiş tetikler) · devir notları · AGENTS.md "Açık işler" · SAP profili ve
 kesin yasaklar özeti · hatırlatmalar.
@@ -93,6 +94,102 @@ def durum_capasi(proj: Path) -> list[str]:
         out.append(f"upstream: {ileri} ileri · {geri} geri (son fetch'e göre)")
     else:
         out.append("upstream: tanımlı değil ya da ÖLÇÜLEMEDİ")
+    return out
+
+
+def _liste(adlar: list[str]) -> str:
+    """En fazla AZAMI_MADDE ad; kesilirse ` …` (kesme sessiz kalmasın — sayı satırın başında ayrıca yazılır)."""
+    return ", ".join(adlar[:AZAMI_MADDE]) + (" …" if len(adlar) > AZAMI_MADDE else "")
+
+
+def onceki_gun_sonu(proj: Path) -> list[str]:
+    """ÖNCEKİ GÜN SONU — önceki kapanışın bıraktığı iz (ölçüm; hüküm değil). `%basla` bu bölümün `⚠` satırlarını raporun
+    ilk maddesi yapar.
+
+    Bakılan: ① yerel dallar — remote varsa push'suz dal / push'suz commit (upstream tanımsız dalda aynı adlı uzak
+    izleme dalına göre sayılır) / uzak dalı silinmiş yerel dal; remote yoksa ana dala birleşmemiş dal (`%commit-pr`
+    yerel birleştirmesi `--no-ff` olduğundan `--no-merged` burada güvenilir) ② ayrık HEAD: hiçbir dala bağlı olmayan
+    commit ölçülemez → temiz cümlesi basılmaz ③ iş listesinin son commit günü ↔ son commit günü (BİLGİ: gün sonu iş
+    listesine dokunmayabilir, uyarı değildir). Remote varken push'lu dalın main'e girdiği ÖLÇÜLMEZ: PR squash ile
+    birleşince dalın commit'leri main'de başka SHA olur, git ataları göremez (yanlış "girmedi" vermemek için)."""
+    rc, _ = _git(proj, "rev-parse", "--is-inside-work-tree")
+    if rc:
+        return ["git reposu değil — ÖLÇÜLEMEDİ"]
+    rc_r, uzaklar = _git(proj, "remote")
+    rc_d, ham = _git(proj, "for-each-ref", "--format=%(refname:short)%09%(upstream:short)%09%(upstream:track)",
+                     "refs/heads")
+    if rc_r or rc_d:
+        return [f"yerel dallar ÖLÇÜLEMEDİ (git remote rc={rc_r} · for-each-ref rc={rc_d})"]
+    dallar = [(s.split("\t") + ["", ""])[:3] for s in ham.splitlines() if s.strip()]
+    ana = next((ad for ad, _, _ in dallar if ad in ("main", "master")), None)
+    out: list[str] = []
+    rc_h, bas = _git(proj, "rev-parse", "--abbrev-ref", "HEAD")
+    ayrik = bool(dallar) and (rc_h != 0 or bas.strip() == "HEAD")
+    if ayrik:
+        out.append("⚠ ayrık HEAD — push'suz commit ölçülemedi (ÖLÇÜLEMEDİ: hiçbir dala bağlı olmayan commit sayılmaz)"
+                   if rc_h == 0 else f"⚠ HEAD okunamadı (git rev-parse rc={rc_h}) — push'suz commit ÖLÇÜLEMEDİ")
+    if not dallar:
+        out.append("yerel dal yok (commit yok)")
+    elif not uzaklar.strip():
+        if ana is None:
+            out.append("remote yok · ana dal (main/master) yok — birleşme ÖLÇÜLEMEDİ")
+        else:
+            rc, nm = _git(proj, "branch", "--no-merged", ana, "--format=%(refname:short)")
+            # ayrık HEAD'de `git branch` "(HEAD detached …)" satırı da basar — dal değildir, ayrık HEAD ayrıca yazıldı
+            acik = [s.strip() for s in nm.splitlines() if s.strip() and not s.strip().startswith("(")]
+            if rc:
+                out.append(f"{ana}'e birleşmemiş dallar ÖLÇÜLEMEDİ (git branch rc={rc})")
+            elif acik:
+                out.append(f"⚠ {ana}'e birleşmemiş {len(acik)} dal (remote yok — iş yalnız bu makinede): {_liste(acik)}")
+            elif not ayrik:
+                out.append(f"{ana}'e birleşmemiş dal yok (remote yok)")
+    else:
+        rc_u, uzak_ham = _git(proj, "for-each-ref", "--format=%(refname:short)", "refs/remotes")
+        uzak_refler = [s.strip() for s in uzak_ham.splitlines() if s.strip()] if rc_u == 0 else []
+        pushsuz, silinmis, pushlu = [], [], []
+        for ad, ust, iz in dallar:
+            ileri = re.search(r"ahead (\d+)", iz)
+            if not ust:
+                # Upstream tanımsız ≠ uzakta yok: `git push origin <dal>` (-u'suz) uzak dalı yaratır ama upstream kurmaz.
+                es = next((r for r in uzak_refler if r.split("/", 1)[-1] == ad and "/" in r), None)
+                if rc_u:
+                    pushsuz.append(f"{ad} (upstream tanımsız; uzak dallar ÖLÇÜLEMEDİ)")
+                elif es is None:
+                    pushsuz.append(f"{ad} (uzakta yok)")
+                else:
+                    rc_c, sayi = _git(proj, "rev-list", "--count", f"refs/remotes/{es}..refs/heads/{ad}")
+                    if rc_c:
+                        pushsuz.append(f"{ad} (upstream tanımsız; {es} ile fark ÖLÇÜLEMEDİ)")
+                    elif sayi.strip() != "0":
+                        pushsuz.append(f"{ad} ({sayi.strip()} commit push'suz; upstream tanımsız, {es}'e göre)")
+                    elif ad != ana:
+                        pushlu.append(f"{ad} (upstream tanımsız)")
+            elif "gone" in iz:
+                silinmis.append(ad)
+            elif ileri:
+                pushsuz.append(f"{ad} ({ileri.group(1)} commit push'suz)")
+            elif ad != ana:
+                pushlu.append(ad)
+        if pushsuz:
+            out.append(f"⚠ push'suz iş {len(pushsuz)} dalda: {_liste(pushsuz)}")
+        if silinmis:
+            out.append(f"uzak dalı silinmiş {len(silinmis)} yerel dal (birleşmiş olabilir; silmeden önce doğrula): "
+                       f"{_liste(silinmis)}")
+        if pushlu:
+            out.append(f"main dışı push'lu {len(pushlu)} dal: {_liste(pushlu)} — main'e girdiği ÖLÇÜLMEDİ "
+                       "(PR durumuna bak: `%commit-pr`)")
+        if not out:
+            out.append("push'suz iş yok · main dışı dal yok")
+    if (proj / IS_LISTESI).is_file() and dallar:
+        rc_s, son = _git(proj, "log", "-1", "--format=%cs")
+        rc_i, il = _git(proj, "log", "-1", "--format=%cs", "--", IS_LISTESI.as_posix())
+        if rc_s or rc_i or not son:
+            out.append(f"iş listesi commit günü ÖLÇÜLEMEDİ (git log rc={rc_s or rc_i})")
+        elif not il:
+            out.append("⚠ iş listesi hiç commit'lenmemiş")
+        elif il < son:
+            out.append(f"bilgi: iş listesi en son {il} commit'lendi, son commit {son} (gün sonu iş listesine dokunmamış "
+                       "olabilir; değişiklik gerekmediyse normal)")
     return out
 
 
@@ -339,6 +436,13 @@ def _maddeler(text: str, baslik: str) -> list[str]:
             if s.strip().startswith(("- ", "* ")) and not re.search(r"^[-*]\s*<", s.strip())]
 
 
+# Kova etiketi (şablon `project_is-listesi.md`): başkasını bekleyen aktif kalem `durum: bekliyor (<kim>)` taşır.
+# Etiketsiz kalem için özet hüküm vermez (sınıflamayı `%basla` metni okuyarak yapar) — etiket yoksa çıktı eskisiyle aynı.
+# `kim` parantez ve iki nokta içermez (`[^():]`): iç içe parantezli `bekliyor (müşteri (Ali): onay)` etiket SAYILMAZ
+# (yarım `müşteri (Ali` adı üretmesin diye); şablon kim alanında parantezi yasaklar.
+BEKLIYOR_RE = re.compile(r"durum:\s*bekliyor\s*\(\s*([^():]*?)\s*[:)]", re.I)
+
+
 def is_listesi(proj: Path) -> list[str]:
     f = proj / IS_LISTESI
     if not f.is_file():
@@ -347,7 +451,14 @@ def is_listesi(proj: Path) -> list[str]:
     out = []
     for baslik in ("Aktif işler", "Ertelenmiş tetikler"):
         maddeler = _maddeler(t, baslik)
-        out.append(f"{baslik}: {len(maddeler)}")
+        bas = f"{baslik}: {len(maddeler)}"
+        if baslik == "Aktif işler":
+            # `bekliyor (kullanıcı: test sonucu)` → kim = "kullanıcı" (iki noktadan sonrası ne beklendiği)
+            kimler = [m.group(1) or "?" for m in (BEKLIYOR_RE.search(s) for s in maddeler) if m]
+            if kimler:
+                bas += (f" (`bekliyor` etiketli {len(kimler)}: " + _liste(sorted(set(kimler)))
+                        + f" · etiketsiz {len(maddeler) - len(kimler)})")
+        out.append(bas)
         out += ["  " + s for s in maddeler[:AZAMI_MADDE]] + (["  …"] if len(maddeler) > AZAMI_MADDE else [])
     return out
 
@@ -460,6 +571,7 @@ def brief_yaz(proj: Path, metin: str) -> str:
 
 KAPSAM = ("KAPSAM — bakılmayanlar: SAP bağlantısı · bağlamın fiilen yüklendiği (doctor.py --live) · "
           "uzak depodaki değişiklikler (fetch yapılmadıysa) · iş listesi maddelerinin güncelliği · "
+          "remote varken push'lu dalın main'e girdiği (squash birleştirmede git göremez) · "
           "brief dosyasının bu oturumun bağlamına girdiği (yalnız bir SONRAKİ oturumda bağlamdadır; "
           "config'te olup olmadığını doctor.py ölçer)")
 
@@ -476,6 +588,7 @@ def main() -> int:
                 ("TEMPLATE", lambda: template_bolumu(not args.no_fetch)),
                 ("SAĞLIK", lambda: saglik(proj))]
     if not template_ici:
+        bolumler.insert(1, ("ÖNCEKİ GÜN SONU", lambda: onceki_gun_sonu(proj)))
         bolumler += [("SAP", lambda: sap_profili(proj)),
                      ("PAKET", lambda: aktif_paket(proj)),
                      ("İŞ LİSTESİ", lambda: is_listesi(proj)),

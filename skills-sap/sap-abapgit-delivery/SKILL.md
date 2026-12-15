@@ -51,7 +51,14 @@ description: >
    kontrol ettir ya da foundation ile salt-okur `adt_get` ile doğrula.
 
 ## Rules (Kesin Yasaklar ile eşleşme)
-- **A:** Z/Y dışı nesne dosyası teslime giremez (kilit nesnesi EZ/EY; ad alanı `/Z…/`, `/Y…/`). → `ADR_0005_A`
+- **A:** müşteri ad alanı dışındaki nesne dosyası teslime giremez → `ADR_0005_A`. Karar foundation ad politikasındadır:
+  Z/Y · kilit nesnesi EZ/EY · projede `sap-project.json` → `customer_namespaces` ile bildirilmiş `/<NS>/` (dosya adında
+  `#ns#` / `(ns)`). Namespace'in ilk harfine bakılmaz: bildirilmemiş `/ZNS/` da RED. Bağlantısız projede de (`.conn_adt`
+  yok) `sap-project.json` bildirimi yeterlidir. Hangi projenin bildirimi: `--project-dir` verilirse O proje (ortamdaki
+  `AXET_SAP_PROJECT_DIR` ve çalışma dizini ezilir); verilmezse komutun koştuğu proje (env `AXET_SAP_PROJECT_DIR`, yoksa
+  çalışma dizini). Başka bir projenin dizininden koşulursa O projenin bildirimi uygulanır ⇒ teslim edilen paketin
+  projesini daima `--project-dir` ile ver. Bildirimsiz ya da bildirilmemiş namespace'li nesne RED, sebebi FAIL satırında
+  yazar.
 - **A (genişletme, Z104):** Z adlı DDLS/DDLX/DCLS/BDEF/SRVD/TABL kaynağı standart objeyi genişletiyorsa (`extend type|view …`,
   `annotate …`, BDEF `extension`; TABL XML'inde `TABCLASS=APPEND` + standart `SQLTAB`) → `ADR_0005_A`. Tarayıcı yazma kapısıyla
   AYNI fonksiyondur (`sapadt/std_ext_scan.py`); yüklenemezse teslim üretilmez (`std_ext_scan_unavailable`).

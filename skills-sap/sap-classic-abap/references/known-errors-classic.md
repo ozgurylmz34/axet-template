@@ -58,6 +58,7 @@
 | F1 satır sonu kırpılıyor / başlık boş | F1 yardımı | `forms-f1-help.md` §B.2, §B.5 |
 | GUI metinleri yanlış dilde | ekran/CUA | `dynpro-gui-status.md` §1 |
 | syntax check hata dedi, aktivasyon geçti | genel | K-26 |
+| "Nesne <kök> için alan bağlılığı tanımlanmadı" · alt küme ekranında üst anahtar alan açık/boş · SE93 EU203 "İşlem X tutarlı değil" (SM34) | görünüm kümesi (SE54) | aşağıda "SE54 görünüm kümesi" |
 
 **Genel:** "araç bozuk" demeden kontrol grubu kur (çalışan obje ↔ patlayan obje; ekseni doğru seç) ve tanıdık semptomda
 önce `%recall` + paket notları — `%sap-adt-foundation` → `known-errors-adt.md` G-1…G-6.
@@ -84,6 +85,27 @@ Sınıf sayfa dosyasının yolunu `'xl/' && <ilişki Target'ı>` diye düz birle
 - Dosya biçimi hatasında tahmin yürütme: okuyucu sınıfın kaynağını salt-okur oku, `MESSAGE` satırından geriye yürü
   (ekip dersi, 2026-09-28: ilk hipotez — `inlineStr` — yanlıştı; kaynak okuması + kontrol grubu + kullanıcı canlı teyidi).
 Kapsam: `s4_private`'ta ölçüldü; diğer profillerde ölçülmedi.
+
+### SE54 görünüm kümesi (VCLS): iki seviyeli küme kurulumu
+Kök (R) + alt küme (S) nesneli bir bakım kümesini kullanıcıya tarif ederken dört adım da açıkça yazılır:
+1. **Kökün de alan bağımlılığı satırı olmalı:** nesne = önceki nesne = kendisi, alan sütunları BOŞ. GUI'de kök satır seçilip
+   "Alan bağımlılıkları" açılınca üretilir. Yoksa etkinleştirme *"Nesne <kök> için alan bağlılığı tanımlanmadı"* verir.
+2. **Alt nesne (S) üst nesneye anahtar alanıyla VE `MANDT` ile bağlanır.** Kaydet/etkinleştir turunda `MANDT` satırı
+   kaybolabilir; her turdan sonra yeniden ölç (ekip ölçümünde kardeş Z kümelerinin 10/10'unda iki satır da vardı).
+3. ⛔ **Alt küme (S) nesnesi BAKIM GÖRÜNÜMÜ olmalı, tablo DEĞİL.** Tablo konunca küme etkinleşir ve çalışır ama üstten gelen
+   anahtar alan alt ekranda AÇIK ve BOŞ gelir. Alanı gizleyip dolduran, bakım görünümünde o alanın bakım özelliğinin **`S`**
+   olmasıdır (DD27S `RDONLY = 'S'`). Kök (R) nesne tablo olabilir.
+4. **Kümeyi açan SE93 parametre işleminde ekran alanı `VCLDIR-VCLNAME`'dir, `VIEWNAME` değil** (`VIEWNAME` SM30'un alanıdır;
+   yanlış alan → *"İşlem X tutarlı değil"*, EU203). TSTCP değeri: `/*SM34 VCLDIR-VCLNAME=<küme>;UPDATE=X;`.
+- **Ölçüm (salt okur, `adt_sql_query`):** `VCLDIR.CHANGEDATE` `00000000` = taslak, dolu = etkin · `VCLSTRUC` nesne / önceki
+  nesne / bağımlılık / seviye · `VCLSTRUDEP` alan bağımlılıkları · `VCLDIRT`/`VCLSTRUCT` metinler · `OBJH` tip `C` üretilmiş
+  bakım nesnesi. Tanımı hiç kaydedilmemiş kümede yalnız TADIR + E071 izi kalır. Her etkinleştirmeden sonra `VCLSTRUDEP`'i ölç.
+- **Araç sınırı:** aXet araçlarının tip tablosunda VIEW (bakım görünümü) ve VCLS karşılığı yok (`object_types.py`) ⇒ kümeyi
+  GUI'de kullanıcı kurar. Başsız kurulum adayı (araştırılmadı, prototiplenmedi; FM'ler released değil):
+  `VIEWCLUSTER_SAVE_DEFINITION` + `OBJ_GENERATE('C','I')`. `OBJ_GENERATE 'D'` kümeyi değil bakım nesnesini (TOBJ) siler.
+  Standart tablolara doğrudan yazan hazır araç adımları örnek alınmaz (kesin yasak B).
+Kaynak: ekip dersi (2026-12, hiyerarşik bakım kümesi; tek S/4 private sistemde ölçüldü). İlk kayıtta "görünüm şart değil"
+yazıyordu — ölçüm bağımlılık tipine bakmıyordu.
 
 ### Uzun metin boş mu: `STXL-CLUSTR`
 Not kolonu boş dönünce "kod mu veri mi" sorusu READ_TEXT çalıştırmadan cevaplanır:

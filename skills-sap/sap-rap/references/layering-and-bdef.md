@@ -133,6 +133,9 @@ ve gözlemler kaynak ekibin ölçümüdür (bir geliştirme sistemi, SAP_BASIS 7
 - ⛔ **Aktiflik kanıtı yalnız metadata `adtcore:version="active"`**: aktivasyondan ÖNCE de `source/main?version=active` GET 200
   + inaktif kaynağın içeriğini döndürdü ⇒ "active GET 200" kanıt değildir. İkinci teyit: `adt_inactive_objects` listesinde olmamak.
 - Sorgu sağlayıcısında `get_as_ranges( )` alanlar arası `or`'u taşıyamaz → `%sap-code-review` BE-89.
+- Sağlayıcı `get_as_ranges( )` aralıklarını kendi seçenek CASE'iyle SQL'e çeviriyorsa CASE **10 seçeneğin hepsini** işler
+  (EQ NE GT GE LT LE BT NB CP NP). Çerçeve aynı alanda tek dahil BT + hariç koşulu `E NB`'ye çevirebilir; `NB`'yi tanımayan
+  sağlayıcı 500 verir. Ölçüt ve sınır: `%sap-code-review` BE-89 (kardeş eksen).
 - **ÖLÇÜLMEDİ:** sorgu sınıfının çalışma zamanı (servis bağlama, sayfalama, OData okuma) · transport'lu pakette yaratma ·
   `abstract entity` + `with parameters` · `transient view entity`.
 

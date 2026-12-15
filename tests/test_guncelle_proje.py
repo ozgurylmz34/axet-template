@@ -1208,16 +1208,26 @@ class Z55EskiDamgaGuncelSablonTest(ProjeTemel):
     KAPSAM — bakılmayan: gerçek `doctor` çıktısı (yayın provası ölçer) · Linux/macOS.
     """
     sap = True
-    YENI_ID = "AXET-SAP-9.9.9"
+    YENI_ID = "?"   # `_kanonigi_yukselt` yeni kanonik metnin kimliğiyle doldurur (Z250: kimlik metinden türer)
 
-    def _kanonigi_yukselt(self) -> None:
+    def _kanonigi_yukselt(self, yasak_metni_de: bool = True) -> None:
+        """Kanonik SAP çekirdeğini ilerletir: SAP-CORE-ID artar; `yasak_metni_de` ise kesin yasak bölümünün
+        bir satırı da değişir. Z250'den beri damga YALNIZ yasak metni değişince eskir."""
         import re  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        import sap_stamp  # noqa: PLC0415
         yol = self.f.home / "core" / "sap" / "00-sap.md"
         metin = yol.read_text(encoding="utf-8")
-        yeni = re.sub(r"^SAP-CORE-ID:\s*\S+", f"SAP-CORE-ID: {self.YENI_ID}", metin, count=1, flags=re.M)
+        yeni = re.sub(r"^SAP-CORE-ID:\s*\S+", "SAP-CORE-ID: AXET-SAP-9.9.9", metin, count=1, flags=re.M)
         self.assertNotEqual(yeni, metin, "fixture geçersiz: SAP-CORE-ID satırı yok")
+        if yasak_metni_de:
+            onceki = yeni
+            yeni = yeni.replace("| **C — ", "| **C — (Z55 testi) ", 1)
+            self.assertNotEqual(yeni, onceki, "fixture geçersiz: yasak C satırı yok")
         with open(yol, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(yeni)
+        with mock.patch.object(sap_stamp, "SAP_CORE", yol):
+            self.YENI_ID = sap_stamp.kimlik(sap_stamp.kanonik_govde())
         self.git(self.f.home, "add", "-A")
         self.git(self.f.home, "commit", "-q", "-m", "kanonik yukseldi")
 
@@ -1252,6 +1262,15 @@ class Z55EskiDamgaGuncelSablonTest(ProjeTemel):
         # Z48: motor manifest'i KENDİSİ yenilemez — onay kullanıcının terminalinde kalır
         sonra = manifest.read_bytes() if manifest.is_file() else None
         self.assertEqual(once, sonra, "guncelle-proje behavior manifest'e DOKUNMAMALI (Z48)")
+
+    def test_3b_Z250_yalniz_SAP_CORE_ID_artinca_DAMGA_kalemi_YOK(self):
+        """Z250 (2026-12-15): SAP çekirdeğinde yasak DIŞI düzenleme (yalnız SAP-CORE-ID artışı) damgayı
+        eskitmez ⇒ plan 1 (iş yok), DAMGA kalemi yok, elle adım yok. Kontrol grubu: test_1 (yasak metni
+        de değişince DAMGA kalemi açılır)."""
+        self._kanonigi_yukselt(yasak_metni_de=False)
+        r = self.planla()
+        self.assertEqual(r.returncode, 1, self.cikti(r))
+        self.assertNotIn("DAMGA", self.cikti(r))
 
     def test_3_KONTROL_damga_guncel_ve_sablon_guncelse_plan_1(self):
         r = self.planla()

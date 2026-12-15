@@ -58,7 +58,7 @@ Tam protokol, kriterler ve örnekler: `references/protocol.md` — ilk kullanım
 5. **Kanıtlı değerlendir:** reuse/yeni · tutarlılık · uygulanacak geçmiş ders · risk. Kanıtsız bulgu aksiyonu belirlemez.
 6. **Kapsamla orantılı soru + aksiyon:**
    - **S0:** soru yok, artefakt yok. Tek satır "şöyle anladım, şunu yapıyorum" + etki kontrolü → düzelt → doğrula.
-   - **S1:** yalnız kritik/belirsiz noktayı, araştırmayla bilgilenmiş olarak sor (`ask_user`, tek seferde, seçenekli, önerili).
+   - **S1:** yalnız kritik/belirsiz noktayı, araştırmayla bilgilenmiş olarak sor (`ask_user`, işe başlamadan; biçim çekirdek §3: seçenekli, önerili, bağımsızlar bir arada, bağımlılar sırayla).
    - **S2:** `.axet-code/intake/<id>.md` artefaktını üret (şablon: `templates/intake-artifact.md`, şema: `references/s2-artifact-schema.md`)
      → kabul kriterleri EARS → sistem sürümü karşılaştırması → yeni Z adları (öneri + canlı kontrol + ad başına ONAY) →
      **kural taraması** (ilgili checklist'lerin BLOCKER satırları; sapma kullanıcıya SORULUR) → öz-tutarlılık → kullanıcıyla

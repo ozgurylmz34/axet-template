@@ -86,8 +86,8 @@ class NewPackageTest(GeciciTest):
 
 # --- Müşteri namespace'i (kesin yasak A'nın müşteri ad alanı tanımı) ------------------------------------------
 # Karar SAP paketindeki ad politikası modülünde; proje `sap-project.json` → `customer_namespaces` ile bildirir.
-# Modül bildirimi yalnız bağlantı dosyasının dizinindeki projeye uygular → testte proje köküne İÇERİKSİZ bir
-# `.conn_adt` konur (kimlik bilgisi yok; modül yalnız varlığına bakar) ve betik proje dizininde koşar.
+# Modül bildirimi yalnız istemcinin proje köküne (env → cwd) uygular → betik proje dizininde koşar. Varsayılan
+# test projesine İÇERİKSİZ bir `.conn_adt` konur (bağlantılı durum); Z257'den beri dosya şart değildir.
 class NamespacePaketTest(GeciciTest):
     NS_PAKET = "/NSPC/SD001_CLC"
 
@@ -134,14 +134,27 @@ class NamespacePaketTest(GeciciTest):
             self.assertIn("müşteri ad alanında değil", self.cikti(r), ad)
         self.assertFalse((d / "SOURCE_CODES" / "SD").exists())
 
-    def test_liste_yoksa_ya_da_baglanti_yoksa_red(self):
-        for kw in ({"namespaces": None}, {"baglanti": False}):
+    def test_liste_yoksa_red(self):
+        """Bildirim yoksa namespace RED — bağlantılı da bağlantısız da (Z257 bildirimsiz davranışı değiştirmez)."""
+        for kw in ({"namespaces": None}, {"namespaces": None, "baglanti": False}):
             d = self.ns_proje(**kw)
             r = self.kur(d)
             self.assertEqual(r.returncode, 2, self.cikti(r))
             self.assertIn("müşteri ad alanında değil", self.cikti(r))
             self.assertFalse((d / "SOURCE_CODES" / "SD").exists())
             shutil.rmtree(d)
+
+    def test_baglantisiz_projede_bildirim_yeterli(self):
+        """Z257 (kullanıcı kararı 2026-12-15 "bildirim yeterli"): `.conn_adt` YOKKEN bildirilmiş /NSPC/ paketi kurulur;
+        bildirilmemiş namespace yine RED."""
+        d = self.ns_proje(baglanti=False)
+        self.assertFalse((d / ".conn_adt").exists())
+        r = self.kur(d)
+        self.assertEqual(r.returncode, 0, self.cikti(r))
+        self.assertTrue((d / "SOURCE_CODES" / "SD" / "#nspc#sd001_clc").is_dir(), self.cikti(r))
+        r2 = self.kur(d, "/OTHR/SD001_CLC")
+        self.assertEqual(r2.returncode, 2, self.cikti(r2))
+        self.assertIn("müşteri ad alanında değil", self.cikti(r2))
 
     def test_bozuk_namespace_adi_red(self):
         d = self.ns_proje()

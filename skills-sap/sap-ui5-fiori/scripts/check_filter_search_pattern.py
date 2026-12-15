@@ -9,6 +9,8 @@ BLOCKER: webapp JS'inde ya da XML binding'inde `caseSensitive: false` (anahtar t
 WARNING: adı "filter" içeren görünüm/fragment'ta value-help (valueHelpRequest) var ama hiç MultiInput yok →
   tek değerli Input; rapor filtre ekranı select-options pariteli olmalı (MultiInput + ValueHelpDialog, çoklu değer + aralık).
 
+Kapsam: `webapp` ağacı + UI5 reuse library kaynağı (`src/` altında `.library` kökü); çıktı kütüphane dosya sayısını yazar.
+
 Kullanım:
   python check_filter_search_pattern.py <proje-ya-da-uygulama-klasörü> [--strict]
 Çıkış: 0 temiz ya da yalnız WARNING · 1 BLOCKER (ya da --strict ile WARNING) · 2 ölçüm yok
@@ -57,8 +59,9 @@ def main() -> int:
     a = ap.parse_args()
     kok = S.yol_dogrula(a.yol)
     kapsam = S.Kapsam("webapp .js/.xml dosyası", BAKILMAYANLAR)
+    kapsam.kutuphane_kok = kok
     blocker, warning = [], []
-    for f in kapsam.say(S.webapp_dosyalari(kok, (".js", ".xml"))):
+    for f in kapsam.say(S.webapp_dosyalari(kok, (".js", ".xml"), kutuphane=True)):
         metin = f.read_text(encoding="utf-8", errors="replace")
         if f.suffix.lower() == ".js":
             for no, kod in js_tara(metin):

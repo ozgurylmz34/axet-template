@@ -1199,7 +1199,10 @@ class SAPClient:
             # exists, each touched include that isn't already owned by a transport
             # spawns a new K+S ghost pair. One class push adding a method declaration
             # can spawn 2–3 ghosts. R3TR entry makes CTS attribute every sub-object
-            # change to the caller's transport. Idempotent — safe to call every push.
+            # change to the caller's transport. 2xx = istek KABUL edildi; E071 kaydinin olustugu
+            # OLCULMEZ (register_object_in_transport E071 okumaz). Ekip cekirdeginde 2xx'e ragmen
+            # E071'de kayit OLUSMAYAN vaka olculdu ⇒ eski "Idempotent — safe to call every push"
+            # iddiasi olculmemisti.
             if transport and object_type and object_type.lower() in (
                 'class', 'clas', 'interface', 'intf',
                 'program', 'prog', 'report',
@@ -1211,7 +1214,10 @@ class SAPClient:
                     object_name, transport, object_type
                 )
                 if reg_result.get('registered'):
-                    print(f"        [OK] R3TR entry registered via {reg_result.get('method')}")
+                    # `registered` yalniz HTTP 2xx'tir; E071 kaydi OKUNMADI ⇒ [OK] basilmaz.
+                    print(f"        [INFO] R3TR on-kayit istegi kabul edildi (HTTP "
+                          f"{reg_result.get('status_code')}, {reg_result.get('method')}) — "
+                          f"E071 kaydi DOGRULANMADI (SE09/E071 ile bak)")
                 else:
                     err_text = reg_result.get('error', '')[:180]
                     status = reg_result.get('status_code', 0)
@@ -1368,8 +1374,11 @@ class SAPClient:
             # Kaynak upload edildi (inactive), henuz aktive edilmedi. abaplint/run_review STATIK
             # katmani bazi KERNEL-derleme hatalarini yakalamaz (metot-param inline TABLE OF,
             # string-template escape, METHODS param sirasi, released-CDS alan adi, use-before-DATA...)
-            # — yalniz SAP kernel gorur. syntax_check = preaudit-activation (SE24 "Check" ile ayni
-            # kernel, non-destructive: lock/yazma yok) -> aktivasyondan ONCE yakalar. valid:False ->
+            # — yalniz SAP kernel gorur. syntax_check = AKTIVASYON UCU (preauditRequested=true; SE24
+            # "Check" ile ayni kernel), salt-okur checkrun DEGIL. ⚠ Onceki metin "non-destructive:
+            # lock/yazma yok" diyordu — YANLISTI (olcum 2026-07-31, inaktif 1→0): TEMIZ inaktif surum
+            # bu cagrida AKTIVE EDILIR (asagidaki aktivasyon adimi onu yeniden aktive eder). Hatali
+            # surum aktive edilmez -> valid:False ->
             # AKTIVE ETME (inactive source incelemede kalir, aktif surum etkilenmez). Kernel-check
             # kosulamazsa SOFT (aktivasyona devam; activate kendi hatasini verir).
             # KAPSAM: yalniz self-contained source-based OO (class/interface) — bunlarda preaudit
@@ -2138,23 +2147,26 @@ class SAPClient:
 
     def syntax_check(self, object_name: str, object_type: str = 'class') -> Dict[str, Any]:
         """
-        Check syntax of ABAP code without activating.
+        Syntax check through the SAP ADT activation endpoint -- NOT read-only.
 
-        Uses the SAP ADT activation endpoint in pre-audit mode, which performs
-        syntax check without actually activating the object.
+        Aktivasyon ucu (preauditRequested=true) temiz inaktif sürümü AKTİVE EDER; hatalı sürümde
+        hiçbir şey aktive edilmez ve hatalar döner (sap_adt_lib.syntax_check_via_activation).
+        ⚠ Önceki metin "without activating" / "without actually activating the object" diyordu —
+        YANLIŞTI (ölçüm 2026-07-31, inaktif 1→0). Bu metot YAZMA sınıfıdır: araç katmanında yalnız
+        yazma kapısından geçmiş `push_object` akışı çağırır; salt-okur sözdizimi denetimi
+        `adt_syntax_check` aracıdır (checkruns ucu).
 
         Args:
             object_name: Name of the object
             object_type: Type of object
 
         Returns:
-            Dict with 'valid' (bool), 'errors' (list), 'warnings' (list)
+            Dict with 'valid' (True / False / None = not measured), 'errors' (list),
+            'warnings' (list)
 
         Note:
-            Unlike the old syntax_check which required a local file, this method
-            checks the syntax of the object as it exists in SAP's inactive version.
-            If you want to check source before pushing, first push it (without activating)
-            then run this check.
+            Checks the object's pending INACTIVE version in SAP (no local file). To check
+            source first push it inactive; a clean result activates that version.
         """
         object_url = get_object_url(object_name, object_type)
         type_desc = get_type_description(object_type)
@@ -2162,7 +2174,8 @@ class SAPClient:
         print(f"Checking syntax: {object_name} ({type_desc})")
 
         try:
-            # Use activation pre-audit to check syntax without activating
+            # Aktivasyon ucu: temiz inaktif sürüm AKTİVE EDİLİR (önceki yorum "without activating"
+            # diyordu — YANLIŞTI, ölçüm 2026-07-31, inaktif 1→0).
             result = self.adt_client.syntax_check_via_activation(object_name, object_url)
 
             if result.get('valid') is None:

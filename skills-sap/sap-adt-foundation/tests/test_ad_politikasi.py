@@ -5,7 +5,7 @@ Sözleşme (kaynak çekirdek fixture'ları q393_namespace_ad_politikasi · valid
 aXet düzenine çevrildi):
   · Z/Y (+ENQU için E+Z/Y) her zaman müşteri adıdır; `/<NS>/` YALNIZ `sap-project.json` `customer_namespaces` ile
     bildirilmişse müşteri adıdır.
-  · FAIL-CLOSED: liste değil / geçersiz öğe / mükerrer anahtar / bozuk JSON / `.conn_adt` yok / açık kök bağlantı
+  · FAIL-CLOSED: liste değil / geçersiz öğe / mükerrer anahtar / bozuk JSON / açık kök bağlantı
     dizininden farklı ⇒ namespace kabulü KAPALI (Z/Y etkilenmez).
   · Namespace kabulü bir GEVŞETMEDİR ⇒ negatif kontroller: bildirimsiz `/ABC/` RED · standart ad RED · transport
     zorunluluğu ve paket yasağı aynen · transport yaratan/release eden araç yok.
@@ -143,10 +143,44 @@ class FailClosed(_Ortam):
         _yaz_proje(self.kok, '{"customer_namespaces": ["/NSPC/"]')
         self._kapali("bozuk JSON", "okunamadı")
 
-    def test_baglanti_dosyasi_yok(self):
-        self.liste(["/NSPC/"])
+    def test_baglanti_dosyasi_yok_bildirim_yeterli(self):
+        """Z257 (kullanıcı kararı 2026-12-15 "bildirim yeterli"): `.conn_adt` YOKKEN proje kökü dosyanın aranacağı
+        dizindir; `sap-project.json` bildirimi namespace'i açar. Bildirim yoksa RED (değişmedi); bildirilmemiş `/ZNS/`
+        RED (Z229); açık `root` farklıysa KAPALI. KONTROL GRUBU: bağlantılı projede aynı hüküm."""
         (self.kok / ".conn_adt").unlink()
-        self._kapali(".conn_adt yok", "bağlantı dosyası")
+        self.liste(["/NSPC/"])
+        baglantisiz_bildirim = (ap.namespace_yapilandirmasi(), ap.musteri_adi_mi("/NSPC/CL_X"),
+                                ap.musteri_adi_mi("/ZNS/CL_X"), ap.musteri_adi_mi("/NSPC/CL_X", root=self.kok),
+                                ap.musteri_adi_mi("/NSPC/CL_X", root=self.kok / "baska"))
+        self.assertEqual(baglantisiz_bildirim, ((("/NSPC/",), []), True, False, True, False))
+        self.assertIn("farklı", ap.red_gerekcesi("/NSPC/CL_X", root=self.kok / "baska"))
+        ap._ONBELLEK.clear()
+        self.liste([])
+        self.assertEqual((ap.namespace_yapilandirmasi(), ap.musteri_adi_mi("/NSPC/CL_X"), ap.musteri_adi_mi("ZCL_X")),
+                         (((), []), False, True))
+        self.assertIn("bildirilmemiş", ap.red_gerekcesi("/NSPC/CL_X"))
+        (self.kok / "sap-project.json").unlink()
+        ap._ONBELLEK.clear()
+        self.assertEqual((ap.namespace_yapilandirmasi(), ap.musteri_adi_mi("/NSPC/CL_X")), (((), []), False))
+        (self.kok / ".conn_adt").write_text("ADT_SAP_URL=http://127.0.0.1:9\n", encoding="utf-8")
+        self.liste(["/NSPC/"])
+        self.assertEqual((ap.musteri_adi_mi("/NSPC/CL_X"), ap.musteri_adi_mi("/ZNS/CL_X")), (True, False))
+        H.kaydet("AP Z257 bağlantısız: bildirim → açık · bildirimsiz/dosyasız → RED · /ZNS/ RED · kontrol bağlantılı",
+                 "eşit", "eşit", True)
+
+    def test_baglanti_dosyasi_yok_yazma_kapisi_gevsemez(self):
+        """Z257 sınırı: bağlantısız projede namespace AD kararı açılsa da SAP'ye YAZMA kapısı tier'ı `.conn_adt`'den
+        okur → dosya yoksa `tier_not_writable` (env sayılmaz)."""
+        from sapadt import gate  # noqa: PLC0415
+        (self.kok / ".conn_adt").unlink()
+        self.liste(["/NSPC/"])
+        ev = self.kok / "_axet"
+        (ev / "config").mkdir(parents=True)
+        (ev / "config" / "sap-write.local").write_text("x", encoding="utf-8")
+        r = gate.check_write("adt_create", self.kok, obje_adi="/NSPC/CL_X", object_type="class", sap_write_flag=True,
+                             log=False, axet_home=ev, scope="S1", reason="test")
+        self.assertTrue(ap.musteri_adi_mi("/NSPC/CL_X"))
+        self.assertEqual((r.allowed, r.code), (False, "tier_not_writable"), r.message)
 
     def test_acik_kok_baglantidan_farkli(self):
         self.liste(["/NSPC/"])
@@ -156,6 +190,26 @@ class FailClosed(_Ortam):
         self.assertFalse(ap.musteri_adi_mi("/NSPC/X", root=baska))
         self.assertTrue(ap.musteri_adi_mi("/NSPC/X", root=self.kok))
         H.kaydet("AP açık kök ≠ bağlantı dizini → kapalı · eşit kök → açık", "False/True", "eşit", True)
+
+    def test_kok_ayrisma_metni_gercek_kaynagi_soyler(self):
+        """N2b (inceleme Ö2): açık kök ayrışınca red metni istemcinin kökünün GERÇEK kaynağını söyler."""
+        self.liste(["/NSPC/"])
+        baska = self.kok / "baska"
+        baska.mkdir()
+        self.assertIn("env AXET_SAP_PROJECT_DIR", ap.red_gerekcesi("/NSPC/X", root=baska))
+        sahte = types.SimpleNamespace(get_conn_path=lambda: self.kok / ".conn_adt")
+        with mock.patch.dict(sys.modules, {"sap_adt_lib": sahte}):
+            metin = ap.red_gerekcesi("/NSPC/X", root=baska)
+        self.assertIn("sap_adt_lib.get_conn_path", metin)
+        self.assertNotIn("env AXET_SAP_PROJECT_DIR", metin)
+        eski = Path.cwd()
+        os.environ.pop("AXET_SAP_PROJECT_DIR")
+        os.chdir(self.kok)
+        try:
+            metin = ap.red_gerekcesi("/NSPC/X", root=baska)
+        finally:
+            os.chdir(eski)
+        self.assertIn("çalışma dizini", metin)
 
     def test_yukleyici_baglantisi_onceliklidir(self):
         """Süreçte `sap_adt_lib` yüklüyse liste ONUN bağlantı dosyasının projesinden okunur (env değil)."""

@@ -20,10 +20,14 @@ YAPILANDIRMA (`namespace_yapilandirmasi`) — FAIL-CLOSED
     sessizce sonuncuyu alırdı) · değer liste değil · bir öğe ASCII `^/[A-Z0-9_]{3,8}/\\Z` değil (en az bir
     harf/rakam; `/___/` RED) ⇒ HATA listesi döner ve TÜM liste devre dışı kalır (kısmen geçerli liste yarı açık
     kapıdır). Hata sessiz düşmez: `red_gerekcesi` metnine girer.
-  · HANGİ proje: istemcinin bağlanacağı `.conn_adt`'nin dizini (yükleyici `sap_adt_lib` süreçte yüklüyse onun
-    `get_conn_path()`'i; değilse AYNI kural: env `AXET_SAP_PROJECT_DIR` → cwd). Yazma hangi sisteme gidiyorsa izin
-    listesi o projeden gelir. Açık `root` verilir ve bağlantı dizininden farklıysa ⇒ namespace kabulü KAPALI.
-    `.conn_adt` dosyası YOKSA da KAPALI (listenin hangi bağlantıya ait olduğu bilinemez). Z/Y kabulü etkilenmez.
+  · HANGİ proje: istemcinin `.conn_adt`'yi aradığı dizin (yükleyici `sap_adt_lib` süreçte yüklüyse onun
+    `get_conn_path()`'inin dizini; değilse AYNI kural: env `AXET_SAP_PROJECT_DIR` → cwd). Yazma hangi sisteme
+    gidiyorsa izin listesi o projeden gelir. Açık `root` verilir ve bu dizinden farklıysa ⇒ namespace kabulü KAPALI.
+    Z257 (2026-12-15, kullanıcı kararı "bildirim yeterli"): `.conn_adt` dosyasının VARLIĞI artık şart DEĞİL —
+    bağlantısız projede de (abapGit çevrimdışı teslim, yerel iskelet) `sap-project.json` bildirimi yeterlidir;
+    proje kökü dosyanın aranacağı dizinin kendisidir. Bildirim yoksa liste boştur ⇒ namespace'li ad RED (değişmedi).
+    SAP'ye YAZMA yolu bundan gevşemez: yazma kapısı tier'ı `.conn_adt`'den okur ve dosya yoksa yazmaz
+    (`gate.tier_not_writable`, env sayılmaz). Z/Y kabulü etkilenmez.
   · Ortam değişkeniyle liste genişletme YOK (bilerek): komutun önüne değişken koyarak izin listesini açmak
     kapıyı aşmanın en kısa yolu olurdu.
   · Önbellek: dosyanın (mtime, boyut)'u değişince yeniden okunur.
@@ -120,18 +124,28 @@ def _baglanti_dosyasi() -> Path | None:
     return _proje_koku_env() / BAGLANTI_DOSYASI
 
 
+def _kok_kaynagi() -> str:
+    """İstemcinin proje kökü NEREDEN geldi — hata metni gerçek kaynağı söylesin (`_baglanti_dosyasi` ile aynı
+    sıra)."""
+    lib = sys.modules.get("sap_adt_lib")
+    if lib is not None and hasattr(lib, "get_conn_path"):
+        return "yükleyicinin bağlantı yolu (sap_adt_lib.get_conn_path)"
+    return f"env {PROJE_ENV}" if os.environ.get(PROJE_ENV) else "çalışma dizini"
+
+
 def _kok_coz(root) -> tuple[Path | None, str | None]:
-    """(kök, hata). Kök = bağlantı dosyasının dizini; dosya yoksa ya da verilen `root` ondan ayrışırsa hata
+    """(kök, hata). Kök = istemcinin bağlantı dosyasını aradığı dizin (dosya VAR OLMAYABİLİR — Z257: bağlantısız
+    projede `sap-project.json` bildirimi yeterli). Yol çözülemezse ya da verilen `root` ondan ayrışırsa hata
     (namespace kabulü KAPALI — fail-closed)."""
     p = _baglanti_dosyasi()
-    if p is None or not p.is_file():
-        return None, (f"{ANAHTAR}: bağlantı dosyası ({BAGLANTI_DOSYASI}) proje kökünde yok — liste hangi "
-                      f"bağlantıya ait belirsiz, namespace kabulü KAPALI")
-    baglanti = p.parent.resolve()
-    if root and Path(root).resolve() != baglanti:
-        return None, (f"{ANAHTAR}: proje kökü ({Path(root).resolve()}) bağlantı dosyasının dizininden "
-                      f"({baglanti}) farklı — namespace kabulü KAPALI")
-    return baglanti, None
+    if p is None:
+        return None, (f"{ANAHTAR}: proje kökü (bağlantı dosyası {BAGLANTI_DOSYASI} yolu) çözülemedi — "
+                      f"namespace kabulü KAPALI")
+    kok = p.parent.resolve()
+    if root and Path(root).resolve() != kok:
+        return None, (f"{ANAHTAR}: verilen proje kökü ({Path(root).resolve()}) istemcinin proje kökünden "
+                      f"({kok}; {_kok_kaynagi()}) farklı — namespace kabulü KAPALI")
+    return kok, None
 
 
 _ONBELLEK: dict = {}

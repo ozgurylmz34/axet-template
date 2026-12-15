@@ -303,6 +303,14 @@ def komut_anlik_kur(a) -> int:
     anlık görüntü ŞİMDİKİ canlıdır; sonraki deploy o farkı EZER). Canlıda BSP yoksa yazılacak bir şey yok (0)."""
     import deploy_ui as D
     app = Path(a.app)
+    if D.kutuphane_mi(app):
+        # UI5 kütüphanesi (`ui5.yaml type: library`): tam liste kıyası library'de ÖLÇÜLMEZ (`deploy_ui.tam_liste` ile AYNI
+        # kural) ⇒ eşlik kanıtı yok ⇒ `.canli/` YAZILMAZ (kıyassız anlık görüntü sahte güven olurdu).
+        print("[ÖLÇÜLEMEDİ] UI5 kütüphanesi (`ui5.yaml type: library`): yerel dist ↔ canlı tam liste kıyası kütüphane için "
+              "ÖLÇÜLMEZ — anlık görüntü KURULMAZ, hiçbir şey yazılmadı (exit 2). Deploy'da yol: kullanıcı canlı kütüphanenin "
+              "başkasınca değiştirilmediğini teyit eder, sonra `deploy_ui.py deploy … --anliksiz` "
+              "(`references/ortak-kutuphane.md` §2 notu).")
+        return 2
     kapsam = ("KAPSAM: bakılan — yerel build (dist/, ui5-deploy.yaml `exclude` regex'leriyle dışlananlar hariç) ↔ "
               "şimdiki canlı BSP tam dosya listesi (preload modül modül · metin satır sonu normalize · ikili ham). "
               "BAKILMAYANLAR: kaynak haritası sondası (`eslik`) · build'in üretmediği kaynak farkı · sunucu tarafı "

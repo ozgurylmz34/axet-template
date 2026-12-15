@@ -23,6 +23,7 @@ import datetime as dt
 import fnmatch
 import hashlib
 import json
+import os
 import re
 import sys
 import zipfile
@@ -149,11 +150,45 @@ def parse_name(rel: str) -> dict | None:
             "ext": m.group("ext"), "stem": base[: len(base.split(".")[0])] + "." + m.group("type")}
 
 
-def customer_object(info: dict) -> bool:
+def load_name_policy():
+    """Müşteri ad alanı kararının TEK kaynağı: foundation `sapadt/lib/utils/ad_politikasi.py` (Z229). Desen burada
+    YENİDEN YAZILMAZ. Yüklenemezse None → Z/Y yerel desenle sürer, namespace'li nesne RED (fail-closed)."""
+    if str(SCANNER_DIR) not in sys.path:
+        sys.path.insert(0, str(SCANNER_DIR))
+    try:
+        import sapadt  # type: ignore  # noqa: F401 — import anında `sapadt/lib/`i sys.path'e ekler
+        from utils import ad_politikasi  # type: ignore
+    except Exception:  # noqa: BLE001
+        return None
+    return ad_politikasi
+
+
+def object_name(info: dict) -> str:
+    """Dosya adından SAP adı: `#ns#x` / `(ns)x` → `/NS/X` · `zcl_x` → `ZCL_X`."""
     if info["namespace"] is not None:
-        return info["namespace"].upper()[:1] in ("Z", "Y")
-    name = info["object"]
-    return bool(_CUSTOMER.match(name) or (info["type"] == "enqu" and _LOCK.match(name)))
+        return f"/{info['namespace']}/{info['object']}".upper()
+    return info["object"].upper()
+
+
+def customer_object(info: dict, project_dir: str | None = None, policy=None) -> tuple[bool, str]:
+    """(müşteri adı mı, red ayrıntısı). Karar `ad_politikasi.musteri_adi_mi` (Z/Y · kilit nesnesi EZ/EY · projede
+    `sap-project.json` → `customer_namespaces` ile bildirilmiş `/<NS>/`; Z257: `.conn_adt` gerekmez, proje kökü =
+    `project_dir`).
+    Namespace'in İLK HARFİNE bakılmaz: bildirilmemiş `/ZNS/` RED, bildirilmiş `/NSPC/` kabul.
+    ASCII dışı ad, büyük harfe ÇEVRİLMEDEN reddedilir: `.upper()` başka bir ASCII ada dönüştürür (`ß`→`SS`, `ﬁ`→`FI`,
+    `ſ`→`S`, `ı`→`I`) ve dönüşmüş ad politikadan geçerdi; SAP nesne adı A-Z 0-9 _ (ve `/<NS>/`) taşır."""
+    ham = info["object"] if info["namespace"] is None else f"/{info['namespace']}/{info['object']}"
+    if not ham.isascii():
+        return False, (f" · dosya adındaki nesne adı ASCII dışı karakter taşıyor ({ham!r}); büyük harfe çevrilince "
+                       "başka bir ada dönüşür — SAP adı A-Z 0-9 _ olmalı")
+    name = object_name(info)
+    if policy is None:
+        if info["namespace"] is not None:
+            return False, " · ad politikası (sap-adt-foundation) yüklenemedi — namespace'li nesne kabul edilmez"
+        return bool(_CUSTOMER.match(name) or (info["type"] == "enqu" and _LOCK.match(name))), ""
+    if policy.musteri_adi_mi(name, info["type"], root=project_dir):
+        return True, ""
+    return False, policy.red_gerekcesi(name, root=project_dir)
 
 
 def load_scanner():
@@ -293,6 +328,12 @@ def check(root: Path, a) -> tuple[list[str], list[dict], dict]:
 
     scanner = None
     scanner_loaded = False
+    name_policy = load_name_policy()
+    if name_policy is not None and a.project_dir:
+        # N2b: `--project-dir` ad politikasının proje köküdür (deploy_ui / new_package ile aynı kural). Ortamda kalmış
+        # başka projenin AXET_SAP_PROJECT_DIR'ı ya da çalışma dizini ezilir; ezilmezse verilen kök istemcinin
+        # kökünden ayrışır ve namespace kabulü KAPALI kalırdı (doğru proje verilmiş olsa da).
+        os.environ[name_policy.PROJE_ENV] = str(Path(a.project_dir).resolve())
     ext_scanner = None
     ext_loaded = False
     present = set(workspace_files(root))
@@ -319,9 +360,10 @@ def check(root: Path, a) -> tuple[list[str], list[dict], dict]:
             add("FAIL", "ADR_0005_C_subpackage",
                 f"yeni klasör {folder}/: abapGit içe aktarırken alt paket yaratır (Kesin Yasak C). Paket SAP'de "
                 "geliştirici tarafından açıldıysa --subpackages-exist ile tekrar dene", rel)
-        if not customer_object(info):
-            add("FAIL", "ADR_0005_A", f"{info['object'].upper()} müşteri ad alanında değil (Z/Y; kilit nesnesi EZ/EY; "
-                "/Z…/ ya da /Y…/): standart nesne değiştirilemez", rel)
+        musteri, red = customer_object(info, a.project_dir, name_policy)
+        if not musteri:
+            add("FAIL", "ADR_0005_A", f"{object_name(info)} müşteri ad alanında değil (Z/Y; kilit nesnesi EZ/EY; projede "
+                f"sap-project.json → customer_namespaces ile bildirilmiş /<NS>/): standart nesne değiştirilemez{red}", rel)
             continue
         stem_meta = [f"{base.split('.')[0]}.{info['type']}.xml", f"{base.split('.')[0]}.{info['type']}.json"]
         if not any(f"{folder + '/' if folder else ''}{m}" in present for m in stem_meta):
@@ -393,7 +435,7 @@ def check(root: Path, a) -> tuple[list[str], list[dict], dict]:
 
 
 SCOPE = ("KAPSAM — bakılanlar: .abapgit.xml varlığı ve dili · başlangıç klasörü · dosya adı kalıbı · DEVC/yeni alt klasör (C) · "
-         "Z/Y ad alanı (A) · Z objenin standart objeyi genişletmesi (A: DDLS/DDLX/DCLS/BDEF/SRVD/TABL kaynağında "
+         "müşteri ad alanı (A: Z/Y · EZ/EY kilit · bildirilmiş /<NS>/, karar foundation ad_politikasi) · Z objenin standart objeyi genişletmesi (A: DDLS/DDLX/DCLS/BDEF/SRVD/TABL kaynağında "
          "extend/annotate/BDEF extension, TABL XML'inde APPEND→SQLTAB; foundation tarayıcısı) · meta dosyası varlığı · "
          ".abap kaynağında standart tabloya doğrudan yazım (B, foundation tarayıcısı) · XML'de boş DDTEXT/DESCRIPT, "
          "DTEL dört etiket, LANGU/DDLANGUAGE/MASTERLANG (D) · taban çizgisi "
@@ -574,7 +616,8 @@ def build_parser() -> argparse.ArgumentParser:
         g = p.add_mutually_exclusive_group(required=True)
         g.add_argument("--files", nargs="+")
         g.add_argument("--all", action="store_true", help="taban çizgisine göre değişen tüm dosyalar")
-        p.add_argument("--project-dir", help="sap-project.json bulunan proje kökü (master_language)")
+        p.add_argument("--project-dir", help="sap-project.json bulunan proje kökü (master_language + "
+                                                "customer_namespaces; verilmezse çalışma dizininin projesi)")
         p.add_argument("--main-language-letter", help="tek harfli SAP dil kodu (ör. E); eşleme bilinmiyorsa")
         p.add_argument("--subpackages-exist", action="store_true", help="yeni klasörlerin alt paketi SAP'de zaten var")
         p.add_argument("--max-baseline-days", type=int, default=7)

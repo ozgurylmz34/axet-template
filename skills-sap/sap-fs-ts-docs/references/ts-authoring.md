@@ -55,8 +55,8 @@ birim farkında karşılaştırma · boş/mükerrer/en çok girdide ne olur · k
    profili ve ABAP Cloud durumu · zorunlu/opsiyonel alanlar, veri hacmi, mevcut Z objeler · entegrasyon (released API/BAPI/CDS,
    senkron/asenkron) · arayüz tipi (Fiori elements / freestyle / yalnız backend) · yetki (yeni yetki nesnesi / mevcut rol) ·
    iyileştirme ayrıntısı (hangi BAdI/enhancement spot, filtreli mi) · performans, zamanlama · FS açık konularının her biri
-   (çözüldü / varsay / engel). **Önce araştır** (canlı okuma, çalışan artefakt), kalan iş kararlarını **tek seferde,
-   seçenekli ve önerili** `ask_user` ile sor ve **yanıtı bekle**. Yanıtlanmayan nokta TS'te açıkça `[Varsayım]` olur;
+   (çözüldü / varsay / engel). **Önce araştır** (canlı okuma, çalışan artefakt), kalan iş kararlarını **seçenekli
+   ve önerili** `ask_user` ile sor (biçim çekirdek §3: bağımsızlar bir arada, bağımlılar sırayla) ve **yanıtı bekle**. Yanıtlanmayan nokta TS'te açıkça `[Varsayım]` olur;
    fonksiyonel karar varsayımla kapatılmaz (İlke 5) — FS §11-B'ye döner.
 6. **TS'i yaz** (tek dosya ya da §6 beş parça). Tek çağrının içeriği 150 satırı aşacaksa önce iskelet, sonra her bölüm ayrı
    `edit` çağrısıyla; 150 satırı aşan tek bölüm de bölünür (çekirdek §10: tek çağrıda uzun içerik model ağ geçidinde 504 aldı). §2 izlenebilirlik matrisi FS'in her FR/KR'sini taşır

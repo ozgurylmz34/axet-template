@@ -483,6 +483,14 @@ Hepsi: `install.py --sap-write` (kullanıcı çalıştırır) · tier DEV · `--
 - **Dönüş:** `{ok, status_code, published: true|false|null, severity, sap_message, metadata_path, …}` — hüküm HTTP kodundan değil gövdedeki `SEVERITY`'den.
 - **Uyarı:** doğrulama `$metadata` okumaktır (tip-kapsamlı, `foundation-query.md` §5.1). Okunacak yol `metadata_path`'tedir (2026-11-17):
   Z/Y servis `/sap/opu/odata/sap/<AD>/$metadata`, namespace'li `/NS/X` servis `/sap/opu/odata/ns/X/$metadata` (namespace'li yol canlı ÖLÇÜLMEDİ).
+- **Hub kaydı (v0.5.25):** `published` true ise Gateway hub kaydı (TADIR IWSG/IWOM + E071) salt okur SELECT'lerle ölçülür →
+  `hub_kaydi` {`hukum`: `tasinabilir` | `uyari` | `olculemedi`, `nesneler`, `bilgi`, `aranan`, `ad_kaynagi`, `ad_kaynagi_notu`}
+  + `uyari`/`olculemedi`'de `hub_kaydi_notice`. ADT local publish kaydı tasarım gereği `$TMP`'ye yazar ⇒ `uyari` = servis
+  yayında ama paketten kurulan taşıma onu götürmez; pakete alma elle adımdır (`%sap-rap` → `service-publish.md` §3.1).
+  Uyarı `ok`'u düşürmez. Ad `/IWFND/I_MED_SRH` → `/IWFND/I_MED_SRG` zincirinden okunur (SAP iç tabloları, released değil;
+  okunamazsa addan türetilir). `aranan` yalnız ad türetilebildiğinde döner (`ad_kaynagi` `ad_gecersiz` ise yoktur); iç
+  `hub_kaydi.notice` yalnız `uyari`/`olculemedi`'de bulunur, `tasinabilir`'de yoktur. Çevrimdışı test edildi; canlı
+  **DOĞRULANMADI**.
 
 ### `adt_classrun`
 - **Amaç:** `IF_OO_ADT_CLASSRUN` sınıfını çalıştırmak (F9 muadili). Kod çalıştırır, yazma yapabilir.

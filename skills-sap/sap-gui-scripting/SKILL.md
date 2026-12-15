@@ -70,7 +70,7 @@ Model bu parametreyi değiştirmeyi önermez, script'le değiştirmez; yalnız "
 ### 1. Önce ADT
 Aynı bilgi `sap_adt_cli.py` okuma aracıyla alınabiliyorsa GUI kullanılmaz. GUI yalnız ekran gerçeği içindir.
 
-### 2. İhtiyacı netleştir (tek seferde sor)
+### 2. İhtiyacı netleştir (işe başlamadan sor — biçim çekirdek §3)
 - Hangi işlem kodu ve ekran. **Ekranı geliştirici açar, seçim değerlerini kendisi girer**; varsayılan şablonlar
   gezinmez, alana yazmaz, düğmeye basmaz.
 - Hangi çıktı (ekran alanları · ALV · table control) ve satır sınırı.

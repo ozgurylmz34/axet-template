@@ -12,6 +12,10 @@ Tuzaklar (her biri gerçek bir geliştirmede kullanıcı testine kadar görünme
   T4 ERROR  `<f:fields>` (sap.ui.layout.form) içinde HBox/VBox/FlexBox/Panel — geçersiz form içeriği →
             diyalog/görünüm AÇILMAZ. XML geçerli olduğu için sözdizimi kontrolü yakalamaz.
 
+Kapsam: `webapp` ağacındaki *.xml (view/fragment) + *.js (controller) + UI5 reuse library kaynağı (`src/` altında
+`.library` kökü — kütüphane `src/<ns-yolu>/` altındadır, `webapp` segmenti taşımaz; kütüphane kaynağı eskiden hiç
+taranmıyordu). Çıktı kütüphane dosya sayısını her koşumda yazar.
+
 Kullanım:
   python check_ui5_freestyle_traps.py <proje-ya-da-uygulama-klasörü> [--strict]
 Çıkış: 0 ERROR yok (WARN olabilir; --strict ile WARN de 1) · 1 ERROR var · 2 ölçüm yok (yol yok / 0 dosya)
@@ -42,6 +46,7 @@ BAKILMAYANLAR = [
     "canlı $metadata ile ad eşleşmesi (to_X gerçekten var mı) — check_ui_odata_refs.py",
     "Component.js dışındaki özel yardımcı kütüphanelerin çalışma zamanı etkisi; dinamik üretilen yollar (değişkenle kurulan '/_' + ad)",
     "regex literali içindeki tırnaklar (JS yorum ayıklayıcısı ayırt etmez)",
+    "kütüphane kaynak kökü `ui5.yaml resources.configuration.paths.src` ile `src` dışına taşınmışsa (yalnız `src/` altı tanınır)",
 ]
 
 
@@ -56,7 +61,7 @@ def t2_input_mi(metin: str, konum: int) -> bool:
 
 def tara(kok: Path, kapsam: S.Kapsam) -> list[tuple]:
     bulgular = []
-    for f in kapsam.say(S.webapp_dosyalari(kok, (".js", ".xml"))):
+    for f in kapsam.say(S.webapp_dosyalari(kok, (".js", ".xml"), kutuphane=True)):
         try:
             ham = f.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -94,6 +99,7 @@ def main() -> int:
     a = ap.parse_args()
     kok = S.yol_dogrula(a.yol)
     kapsam = S.Kapsam("webapp .js/.xml dosyası", BAKILMAYANLAR)
+    kapsam.kutuphane_kok = kok
     bulgular = tara(kok, kapsam)
     if kapsam.sayi == 0:
         return S.olcum_yok(kapsam)

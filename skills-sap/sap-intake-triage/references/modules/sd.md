@@ -97,7 +97,8 @@
   paketler arası where-used ŞART (net ağırlık/hacim tüketicileri).
 
 ### T-SD-7 · "müşteri blok / kredi / teslimat bloğu" → MUHATAP BLOK
-- **ARAŞTIR:** blok bayrakları BUT000-XBLCK + KNA1/KNVV-AUFSD + LIFSD; muhataplar AG/WE/RE/RG tekil.
+- **ARAŞTIR:** blok bayrakları BUT000-XBLCK + KNA1/KNVV-AUFSD + LIFSD; muhataplar AG/WE/RE/RG tekil (bunlar DAHİLİ `PARVW`
+  kodlarıdır — Türkçe oturumda ekran kodu farklıdır, aşağıda "Muhatap rolü ekran kodu").
 - **MEVCUT SİSTEMDE BAK:** yeniden kullanılabilir muhatap blok kontrolü (I_Customer / I_CustomerSalesArea / I_BusinessPartner) varsa reuse; ham tablo YASAK.
 - **TUZAK:** **KNVV blokları bölüm anahtarlıdır** → çağıran spart'ı vermezse AUFSD/LIFSD SESSİZCE atlanır (bölüm = vbak.spart ZORUNLU) ·
   BE-19 — BU_PARTNER ≠ KUNNR (CVI) → genel BP ad join'i boş/yanlış; KUNNR → I_Customer (aXet listesinde yok; kural
@@ -151,4 +152,11 @@ FE-52 (boş `Edm.Decimal` "0.000" gelir), BE-84 (sorted/hashed satır CHANGING'e
 numarayla girer; filtre ekranı reçetesi `%sap-ui5-fiori` → `references/list-grid-alv.md` §6.1.
 Standart SAP davranışı olan derin dersler (EWM, e-irsaliye BAdI'si, GOS, VF04, VA22 maliyet ağacı, teslimat planı, konsinye, fiyat
 onayı, VDA 4905): **`sd-dersler.md` SD-D1…SD-D11** (kimlikler kaynak çekirdekle aynı; tek DEV sisteminde ölçüldü — başka sistemde hipotez).
+⚠ **Muhatap rolü ekran kodu — Türkçe oturumda dahili kodu söyleme.** Muhatap rolleri ekranda `TPAUM` dönüşümüyle girilir;
+kullanıcıya ekrana yazacağı değeri verirken tablodaki dahili `PARVW` kodunu değil **oturum dilinin ekran kodunu** ver. Ekip
+ölçümü (tek sistem, 2026-11; kendi sisteminde yeniden ölç): `SPRAS='T'` ile dahili `AG` (Sipariş veren) = ekran **`SV`** ·
+dahili `TU` (Yük aktarımı yapan) = ekran **`AG`** (İngilizce: AG=SP). Vaka: WE20 partner profilinde kullanıcıya "muhatap rolü
+AG" dendi → `EDP21-SNDPFC` = **TU** kaydoldu; gelen IDoc'lar profili bulamayacaktı (`E0 332`). Dönüşüm sessizdir, kayıt başarılı
+görünür. Rol/kod alanı içeren her talimatta (WE20, XD02 muhataplar, VOPA, OVA9…) `TPAUM`'u `adt_sql_query` ile oturum diliyle
+ölç, ekran kodunu ver (mümkünse "F4'ten '<metin>'i seç" de); kayıttan sonra tabloyu (`EDP21`/`KNVP`) okuyup DAHİLİ kodu doğrula.
 Yeni SD dersi öğrenilince buraya satır ekle. Standart belge yazımı daima released API → BAPI → RFC FM → BDC → manuel (`%sap-dev` → `references/write-api-selection.md`); RAP handler'da commit'li BAPI ayrı LUW (BE-26).
